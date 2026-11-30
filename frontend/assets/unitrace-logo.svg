@@ -1,0 +1,19 @@
+
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="brand" x1="8" y1="8" x2="54" y2="56" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#2563EB"/>
+      <stop offset="1" stop-color="#17365D"/>
+    </linearGradient>
+  </defs>
+
+  <path d="M12 9V32C12 44 20 52 32 52C44 52 52 44 52 32"
+        stroke="url(#brand)" stroke-width="9" stroke-linecap="round"/>
+
+  <path d="M40 7C31.7 7 25 13.7 25 22C25 33 40 47 40 47C40 47 55 33 55 22C55 13.7 48.3 7 40 7Z"
+        fill="#2563EB"/>
+
+  <circle cx="40" cy="22" r="5.5" fill="white"/>
+
+  <path d="M49 35L59 45" stroke="#17365D" stroke-width="5" stroke-linecap="round"/>
+</svg>

@@ -1,0 +1,526 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="UniTrace - A smarter campus lost and found platform.">
+   <title>UniTrace - Lost & Found Management System</title>
+   <link rel="icon" type="image/svg+xml" href="assets/unitrace-logo.svg">
+
+    <link rel="stylesheet" href="css/style.css">
+    <script src="js/app.js" defer></script>
+</head>
+
+<body>
+
+  
+<!-- Navigation -->
+<header class="navbar">
+    <div class="container nav-content">
+
+        <a href="#" class="logo">
+            <img src="assets/unitrace-logo.svg"
+                 alt="UniTrace Logo"
+                 class="logo-img">
+
+            <span>Uni<span class="logo-light">Trace</span></span>
+        </a>
+
+        <nav class="nav-links">
+            <a href="#browse">Browse Items</a>
+            <a href="#how-it-works">How it works</a>
+            <a href="#about">About</a>
+        </nav>
+<div class="nav-actions" id="navActions">
+
+    <a href="auth.html"
+       class="login-link"
+       id="loginNavLink">
+        Log in
+    </a>
+
+    <div class="profile-menu" id="profileMenu" hidden>
+
+        <button type="button"
+                class="profile-button"
+                id="profileButton"
+                aria-label="Open profile menu"
+                aria-expanded="false">
+
+            <span class="profile-avatar">
+                <span id="profileInitial">U</span>
+            </span>
+
+            <span class="profile-arrow">▾</span>
+
+        </button>
+
+        <div class="profile-dropdown"
+             id="profileDropdown"
+             hidden>
+
+            <div class="profile-dropdown-header">
+                <strong id="profileDropdownName">User</strong>
+                <span id="profileDropdownEmail"></span>
+            </div>
+
+            <a href="profile.html" class="profile-dropdown-link">
+                View Profile
+            </a>
+
+            <a href="my-reports.html" class="profile-dropdown-link">
+                My Reports
+            </a>
+
+            <button type="button"
+                    id="logoutButton"
+                    class="profile-logout-button">
+                Log out
+            </button>
+
+        </div>
+
+    </div>
+
+    <a href="#report-form" class="nav-button">
+        Report an Item
+    </a>
+
+</div>
+
+    </div>
+</header>
+
+
+
+    <!-- Hero Section -->
+    <main>
+
+        <section class="hero">
+            <div class="container hero-content">
+
+                <div class="hero-text">
+
+                    <span class="eyebrow">
+                        YOUR CAMPUS LOST & FOUND PLATFORM
+                    </span>
+
+                    <h1>
+                        Lost something?
+                        <span>Let's bring it back.</span>
+                    </h1>
+
+                    <p>
+                        A missing item shouldn't mean a missing connection.
+                        Find lost belongings, report found items and help
+                        your campus community.
+                    </p>
+
+                    <div class="hero-buttons">
+                        <a href="#browse" class="primary-button">
+                            Find an item
+                        </a>
+
+                        <a href="#report-form" class="secondary-button">
+    Report an item
+</a>
+                    </div>
+
+                    <div class="hero-note">
+                        <span class="status-dot"></span>
+                        Made for a more connected campus
+                    </div>
+
+                </div>
+
+                <div class="hero-visual">
+                    <div class="visual-label">CAMPUS NOTICEBOARD</div>
+
+                    <div class="notice-item">
+                        <div class="notice-icon wallet-icon">W</div>
+                        <div>
+                            <strong>Lost wallet</strong>
+                            <small>Last seen near Library</small>
+                        </div>
+                        <span class="item-status lost">LOST</span>
+                    </div>
+
+                    <div class="notice-item">
+                        <div class="notice-icon keys-icon">K</div>
+                        <div>
+                            <strong>Set of keys</strong>
+                            <small>Found near Cafeteria</small>
+                        </div>
+                        <span class="item-status found">FOUND</span>
+                    </div>
+
+                    <div class="notice-item">
+                        <div class="notice-icon bottle-icon">B</div>
+                        <div>
+                            <strong>Water bottle</strong>
+                            <small>Found near Main Building</small>
+                        </div>
+                        <span class="item-status found">FOUND</span>
+                    </div>
+
+                    <div class="notice-footer">
+                        A little help can make someone's day.
+                    </div>
+                </div>
+
+            </div>
+        </section>
+
+
+   
+<!-- Search Section -->
+<section class="search-section" id="browse">
+    <div class="container">
+
+        <div class="section-heading">
+            <div>
+                <span class="eyebrow">START HERE</span>
+                <h2>Looking for something?</h2>
+                <p>Search reports from your campus community.</p>
+            </div>
+        </div>
+
+        <form class="search-form" id="searchForm">
+
+            <div class="search-input-wrap">
+                <span>⌕</span>
+                <input
+                    type="search"
+                    id="searchInput"
+                    placeholder="Search wallet, phone, ID card..."
+                >
+            </div>
+
+            <select id="categoryFilter">
+                <option value="">All categories</option>
+                <option value="electronics">Electronics</option>
+                <option value="accessories">Accessories</option>
+                <option value="documents">Documents</option>
+                <option value="other">Others</option>
+            </select>
+
+            <!-- New Status Filter -->
+            <select id="statusFilter">
+                <option value="">All Status</option>
+                <option value="lost">Lost Items</option>
+                <option value="found">Found Items</option>
+            </select>
+
+            <button type="submit" class="primary-button">
+                Search
+            </button>
+
+        </form>
+
+    </div>
+</section>
+
+<!-- RECENT REPORTS -->
+<section class="reports-section" id="recent-reports">
+    <div class="container">
+
+        <div class="reports-heading">
+            <div>
+                <span class="eyebrow">CAMPUS COMMUNITY</span>
+                <h2>Recently reported items</h2>
+                <p>Browse the latest lost and found reports.</p>
+            </div>
+
+            <a href="#browse" class="view-all">Explore reports →</a>
+        </div>
+
+        <div class="reports-grid" id="reportsGrid">
+
+            <article class="report-card"
+                data-category="electronics" data-status="lost">
+                <div class="item-placeholder item-phone">
+                    <span>PHONE</span>
+                </div>
+                <div class="report-details">
+                    <div class="report-meta">
+                        <span class="report-tag lost-tag">LOST</span>
+                        <span>Electronics</span>
+                    </div>
+                    <h3>Samsung Smartphone</h3>
+                    <p>Near the University Library</p>
+                    <div class="report-bottom">
+                        <span>Reported recently</span>
+                        <span>View details →</span>
+                    </div>
+                </div>
+            </article>
+
+            <article class="report-card"
+                data-category="accessories" data-status="found">
+                <div class="item-placeholder item-wallet">
+                    <span>WALLET</span>
+                </div>
+                <div class="report-details">
+                    <div class="report-meta">
+                        <span class="report-tag found-tag">FOUND</span>
+                        <span>Accessories</span>
+                    </div>
+                    <h3>Brown Leather Wallet</h3>
+                    <p>Near the Campus Cafeteria</p>
+                    <div class="report-bottom">
+                        <span>Reported recently</span>
+                        <span>View details →</span>
+                    </div>
+                </div>
+            </article>
+
+            <article class="report-card"
+                data-category="documents" data-status="lost">
+                <div class="item-placeholder item-id">
+                    <span>ID CARD</span>
+                </div>
+                <div class="report-details">
+                    <div class="report-meta">
+                        <span class="report-tag lost-tag">LOST</span>
+                        <span>Documents</span>
+                    </div>
+                    <h3>University ID Card</h3>
+                    <p>Near the Main Building</p>
+                    <div class="report-bottom">
+                        <span>Reported recently</span>
+                        <span>View details →</span>
+                    </div>
+                </div>
+            </article>
+
+        </div>
+
+        <p class="no-results" id="noResults" hidden>
+            No matching items found. Try another search.
+        </p>
+
+        <p class="demo-notice">
+            Demo records for development — live reports will come from the database.
+        </p>
+
+    </div>
+</section>
+
+
+<!-- REPORT ITEM FORM -->
+<section class="report-form-section" id="report-form">
+    <div class="container report-form-layout">
+
+        <div class="form-intro">
+            <span class="eyebrow">CONTRIBUTE TO YOUR CAMPUS</span>
+            <h2>Help something find its way home.</h2>
+            <p>
+                Whether you've lost something or found an item,
+                share the details with your campus community.
+            </p>
+            <div class="form-side-note">
+                <strong>A quick reminder</strong>
+                <span>Never share passwords, private account details
+                or sensitive personal information in a public report.</span>
+            </div>
+        </div>
+
+<form id="reportForm" class="report-form">
+
+    <h3>Submit an item report</h3>
+    <p class="form-subtitle">Fields marked with * are required.</p>
+
+    <label for="reportStatus">Report type *</label>
+    <select id="reportStatus" required>
+        <option value="lost">I lost an item</option>
+        <option value="found">I found an item</option>
+    </select>
+
+    <label for="itemName">Item name *</label>
+    <input
+        type="text"
+        id="itemName"
+        placeholder="e.g. Black backpack"
+        maxlength="80"
+        required
+    >
+
+    <label for="itemCategory">Category *</label>
+    <select id="itemCategory" required>
+        <option value="">Select a category</option>
+        <option value="electronics">Electronics</option>
+        <option value="accessories">Accessories</option>
+        <option value="documents">Documents</option>
+        <option value="other">Others</option>
+    </select>
+
+    <label for="itemLocation">Location *</label>
+    <input
+        type="text"
+        id="itemLocation"
+        placeholder="Where was it lost or found?"
+        maxlength="100"
+        required
+    >
+
+    <label for="itemDate">Date *</label>
+    <input type="date" id="itemDate" required>
+
+<div class="form-group">
+    <label for="itemContact">Contact Information *</label>
+    <input
+        type="text"
+        id="itemContact"
+        name="contact"
+        placeholder="Enter your phone number or email"
+        required
+    >
+</div>
+
+    <label for="itemDescription">Description *</label>
+    <textarea
+        id="itemDescription"
+        rows="4"
+        maxlength="500"
+        placeholder="Describe the item. Avoid sharing private information."
+        required
+    ></textarea>
+
+    <!-- IMAGE UPLOAD -->
+    <div class="image-upload-field">
+
+        <label for="itemImage">Item Photo (Optional)</label>
+
+        <input
+            type="file"
+            id="itemImage"
+            accept="image/jpeg,image/png,image/webp"
+        >
+
+        <small>JPG, PNG or WEBP. Maximum file size: 5 MB.</small>
+
+        <div id="imagePreviewWrap" hidden>
+            <img
+                id="imagePreview"
+                src=""
+                alt="Selected item preview"
+            >
+
+            <button
+                type="button"
+                id="removeImageButton"
+                class="secondary-button"
+            >
+                Remove image
+            </button>
+        </div>
+
+    </div>
+
+    <button type="submit" class="primary-button submit-report">
+        Submit report
+    </button>
+
+    <p id="formMessage" class="form-message" role="status"></p>
+
+</form>
+
+
+    </div>
+</section>
+
+        <!-- Quick Actions -->
+        <section class="quick-actions" id="report">
+            <div class="container action-grid">
+
+                <div class="action-card">
+                    <div class="action-number">01 / LOST</div>
+                    <h3>Lost something?</h3>
+                    <p>Tell the campus community what you've lost.
+                       Someone might have already found it.</p>
+                    <a href="#report-form" class="action-link">Report lost item →</a>
+                </div>
+
+                <div class="action-card">
+                    <div class="action-number">02 / FOUND</div>
+                    <h3>Found something?</h3>
+                    <p>Help return someone's belongings by reporting
+                       the item you found.</p>
+                    <a href="#report-form" class="action-link">Report found item →</a>
+                </div>
+
+            </div>
+        </section>
+
+
+        <!-- How It Works -->
+        <section class="how-section" id="how-it-works">
+            <div class="container">
+
+                <span class="eyebrow">SIMPLE BY DESIGN</span>
+                <h2>Three steps. One less worry.</h2>
+
+                <div class="steps-grid">
+
+                    <div class="step">
+                        <span>01</span>
+                        <h3>Report</h3>
+                        <p>Submit details about the item you've lost
+                           or found.</p>
+                    </div>
+
+                    <div class="step">
+                        <span>02</span>
+                        <h3>Connect</h3>
+                        <p>Discover potential matches through item
+                           information.</p>
+                    </div>
+
+                    <div class="step">
+                        <span>03</span>
+                        <h3>Reconnect</h3>
+                        <p>Verify ownership and safely return
+                           the belongings.</p>
+                    </div>
+
+                </div>
+
+            </div>
+        </section>
+
+    </main>
+
+
+  
+<!-- Footer -->
+<footer class="footer" id="about">
+    <div class="container footer-content">
+
+        <a href="#" class="logo footer-logo">
+            <img src="assets/unitrace-logo.svg"
+                 alt="UniTrace Logo"
+                 class="logo-img">
+
+            <span>Uni<span class="logo-light">Trace</span></span>
+        </a>
+
+        <p>
+            Helping campus communities reunite
+            with their lost belongings.
+        </p>
+
+        <span class="copyright">
+            © 2026 UniTrace. A student project.
+        </span>
+		<div class="developer-credit">
+    Developed by <strong>Saikat Biswas</strong>
+    <p>Department of Computer Science & Engineering</p>
+    <p>Northern University of Business and Technology Khulna</p>
+</div>
+    </div>
+</footer>
+
+
+</body>
+</html>

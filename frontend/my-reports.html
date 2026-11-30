@@ -1,0 +1,155 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>My Reports | UniTrace</title>
+
+    <link rel="stylesheet" href="css/style.css">
+    <link rel="stylesheet" href="css/my-reports.css">
+
+    <script src="js/my-reports.js" defer></script>
+</head>
+
+<body>
+
+    <!-- NAVBAR -->
+<header class="navbar">
+    <div class="nav-container">
+
+        <a href="index.html" class="logo">
+            <img src="assets/unitrace-logo.svg"
+                 alt="UniTrace Logo">
+        </a>
+
+       <nav class="nav-actions">
+
+    <a href="index.html" class="login-link">
+        Home
+    </a>
+
+    <a href="index.html#browse" class="login-link">
+        Browse Items
+    </a>
+
+    <div class="profile-menu" id="profileMenu">
+
+        <button type="button"
+                class="profile-button"
+                id="profileButton"
+                aria-label="Open profile menu"
+                aria-expanded="false">
+
+            <span class="profile-avatar">
+                <span id="profileInitial">U</span>
+            </span>
+
+            <span class="profile-arrow">▾</span>
+
+        </button>
+
+        <div class="profile-dropdown" id="profileDropdown" hidden>
+
+            <div class="profile-dropdown-header">
+                <strong id="profileDropdownName">User</strong>
+                <span id="profileDropdownEmail"></span>
+            </div>
+
+            <a href="profile.html" class="profile-dropdown-link">
+                <span>View Profile</span>
+            </a>
+
+            <a href="my-reports.html" class="profile-dropdown-link">
+                <span>My Reports</span>
+            </a>
+
+            <button type="button"
+                    id="logoutButton"
+                    class="profile-logout-button">
+                Log out
+            </button>
+
+        </div>
+
+    </div>
+
+</nav>
+
+    </div>
+</header>
+    <!-- MY REPORTS SECTION -->
+    <main class="my-reports-page">
+
+        <section class="my-reports-header">
+
+            <div>
+                <p class="eyebrow">YOUR ACTIVITY</p>
+
+                <h1>My Reports</h1>
+
+                <p>
+                    Manage and keep track of the items
+                    you have reported on UniTrace.
+                </p>
+            </div>
+
+            <a href="index.html#report-form" class="nav-button">
+                + Report an Item
+            </a>
+
+        </section>
+
+
+        <!-- REPORT STATISTICS -->
+        <section class="report-summary">
+
+    <div class="summary-card">
+        <span>Total Reports</span>
+        <h2 id="totalReports">0</h2>
+    </div>
+
+    <div class="summary-card">
+        <span>Lost Items</span>
+        <h2 id="lostReports">0</h2>
+    </div>
+
+    <div class="summary-card">
+        <span>Found Items</span>
+        <h2 id="foundReports">0</h2>
+    </div>
+
+</section>
+
+
+        <!-- REPORT LIST -->
+        <section class="my-reports-content">
+
+            <div class="section-heading">
+                <h2>Your Submitted Items</h2>
+                <p>All reports submitted from your account.</p>
+            </div>
+
+            <div id="myReportsGrid" class="reports-grid">
+
+                <p id="reportsLoading">
+                    Loading your reports...
+                </p>
+
+            </div>
+
+            <div id="myReportsEmpty" hidden>
+                <h3>No reports yet</h3>
+                <p>You haven't submitted any reports.</p>
+                <a href="index.html#report-form">
+                    Submit your first report
+                </a>
+            </div>
+
+        </section>
+
+    </main>
+
+</body>
+</html>

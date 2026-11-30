@@ -1,0 +1,158 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Report Details - UniTrace</title>
+
+    <link rel="icon" type="image/svg+xml" href="assets/unitrace-logo.svg">
+    <link rel="stylesheet" href="css/style.css">
+
+    <style>
+        .details-page {
+            max-width: 850px;
+            margin: 60px auto;
+            padding: 0 20px;
+        }
+
+        .back-link {
+            display: inline-block;
+            margin-bottom: 25px;
+            color: #2563EB;
+            text-decoration: none;
+            font-weight: 600;
+        }
+
+        .details-card {
+            background: #fff;
+            border: 1px solid #E5EAF0;
+            border-radius: 16px;
+            padding: 35px;
+            box-shadow: 0 8px 30px rgba(23, 54, 93, 0.06);
+        }
+
+        .details-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 15px;
+            margin-bottom: 25px;
+        }
+
+        .details-header h1 {
+            color: #17365D;
+            font-size: 30px;
+            margin: 0;
+        }
+
+        .details-status {
+            padding: 8px 15px;
+            border-radius: 30px;
+            font-size: 13px;
+            font-weight: 700;
+        }
+
+        .details-status.lost {
+            background: #FEE2E2;
+            color: #B91C1C;
+        }
+
+        .details-status.found {
+            background: #DCFCE7;
+            color: #15803D;
+        }
+
+        .details-description {
+            color: #526174;
+            line-height: 1.8;
+            margin-top: 12px;
+            white-space: pre-wrap;
+            overflow-wrap: anywhere;
+        }
+
+        .details-info {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 22px;
+            margin-top: 30px;
+        }
+
+        .info-item {
+            padding: 18px;
+            background: #F5F7FA;
+            border-radius: 10px;
+        }
+
+        .info-item span {
+            display: block;
+            color: #718096;
+            font-size: 13px;
+            margin-bottom: 7px;
+        }
+
+        .info-item strong {
+            color: #17365D;
+            overflow-wrap: anywhere;
+        }
+
+        .details-message {
+            text-align: center;
+            color: #64748B;
+            padding: 60px 20px;
+        }
+
+        @media(max-width: 600px) {
+            .details-card {
+                padding: 22px;
+            }
+
+            .details-info {
+                grid-template-columns: 1fr;
+            }
+
+            .details-header h1 {
+                font-size: 24px;
+            }
+        }
+
+		.details-image-wrapper {
+    width: 100%;
+    max-width: 100%;
+    margin: 20px 0;
+    overflow: hidden;
+    border-radius: 12px;
+}
+
+.details-image {
+    display: block;
+    width: 100%;
+    max-width: 100%;
+    height: auto;
+    object-fit: contain;
+    border-radius: 12px;
+}
+
+    </style>
+</head>
+
+<body>
+
+    <main class="details-page">
+
+        <a href="index.html#recent-reports" class="back-link">
+            ← Back to Reports
+        </a>
+
+        <div id="detailsContent" class="details-card">
+            <p class="details-message">Loading report details...</p>
+        </div>
+
+    </main>
+
+    <script src="js/details.js"></script>
+
+</body>
+</html>

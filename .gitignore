@@ -1,0 +1,28 @@
+
+# Sensitive files
+cookies.txt
+.env
+.env.*
+
+# Database files
+*.db
+*.db-journal
+*.sqlite
+*.sqlite3
+
+# Uploaded user files
+backend/uploads/*
+!backend/uploads/.gitkeep
+
+# Backup files
+backup/
+
+# Compiled binaries and build files
+backend/unitrace
+*.o
+*.out
+
+# IDE and system files
+.vscode/
+.idea/
+.DS_Store

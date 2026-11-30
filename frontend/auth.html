@@ -1,0 +1,191 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Sign in or create your UniTrace account.">
+    <title>Login / Register - UniTrace</title>
+
+    <link rel="icon" type="image/svg+xml" href="assets/unitrace-logo.svg">
+    <link rel="stylesheet" href="css/style.css">
+    <link rel="stylesheet" href="css/auth.css">
+
+    <script src="js/auth.js" defer></script>
+</head>
+
+<body class="auth-page">
+
+    <header class="navbar">
+        <div class="container nav-content">
+
+            <a href="index.html" class="logo">
+                <img src="assets/unitrace-logo.svg"
+                     alt="UniTrace Logo"
+                     width="36"
+                     height="36">
+                <span>UniTrace</span>
+            </a>
+
+            <a href="index.html" class="auth-back-link">
+                ← Back to Home
+            </a>
+
+        </div>
+    </header>
+
+    <main class="auth-main">
+
+        <section class="auth-intro">
+
+            <span class="auth-eyebrow">SMART CAMPUS LOST & FOUND</span>
+
+            <h1>
+                Lost something?
+                <span>Find it with UniTrace.</span>
+            </h1>
+
+            <p>
+                Join your campus community and make lost and found
+                easier, safer, and more organized.
+            </p>
+
+            <div class="auth-benefits">
+
+                <div class="auth-benefit">
+                    <span class="benefit-icon">✓</span>
+                    <span>Report lost and found items</span>
+                </div>
+
+                <div class="auth-benefit">
+                    <span class="benefit-icon">✓</span>
+                    <span>Connect with your campus community</span>
+                </div>
+
+                <div class="auth-benefit">
+                    <span class="benefit-icon">✓</span>
+                    <span>Track your submitted reports</span>
+                </div>
+
+            </div>
+
+        </section>
+
+        <section class="auth-card">
+
+            <div class="auth-heading">
+                <h2 id="authTitle">Welcome back</h2>
+                <p id="authSubtitle">Sign in to continue to UniTrace.</p>
+            </div>
+
+            <div class="auth-tabs">
+                <button type="button"
+                        class="auth-tab active"
+                        id="loginTab">
+                    Log in
+                </button>
+
+                <button type="button"
+                        class="auth-tab"
+                        id="registerTab">
+                    Create account
+                </button>
+            </div>
+
+            <form id="loginForm">
+
+                <div class="form-group">
+                    <label for="loginEmail">Email address</label>
+                    <input type="email"
+                           id="loginEmail"
+                           placeholder="you@example.com"
+                           autocomplete="email"
+                           required>
+                </div>
+
+                <div class="form-group">
+                    <label for="loginPassword">Password</label>
+                    <input type="password"
+                           id="loginPassword"
+                           placeholder="Enter your password"
+                           autocomplete="current-password"
+                           required>
+                </div>
+
+                <button type="submit" class="auth-submit">
+                    Log in to UniTrace
+                </button>
+
+                <p class="auth-message" id="loginMessage"
+                   role="status" aria-live="polite"></p>
+
+                <p class="auth-switch">
+                    Don't have an account?
+                    <button type="button" id="showRegister">
+                        Create one
+                    </button>
+                </p>
+
+            </form>
+
+            <form id="registerForm" hidden>
+
+                <div class="form-group">
+                    <label for="registerName">Full name</label>
+                    <input type="text"
+                           id="registerName"
+                           placeholder="Enter your full name"
+                           autocomplete="name"
+                           minlength="2"
+                           maxlength="100"
+                           required>
+                </div>
+
+                <div class="form-group">
+                    <label for="registerEmail">Email address</label>
+                    <input type="email"
+                           id="registerEmail"
+                           placeholder="you@example.com"
+                           autocomplete="email"
+                           required>
+                </div>
+
+                <div class="form-group">
+                    <label for="registerPassword">Password</label>
+                    <input type="password"
+                           id="registerPassword"
+                           placeholder="Create a strong password"
+                           autocomplete="new-password"
+                           minlength="8"
+                           maxlength="128"
+                           required>
+                    <small>At least 8 characters, including uppercase,
+                    lowercase and a number.</small>
+                </div>
+
+                <button type="submit" class="auth-submit">
+                    Create my account
+                </button>
+
+                <p class="auth-message" id="registerMessage"
+                   role="status" aria-live="polite"></p>
+
+                <p class="auth-switch">
+                    Already have an account?
+                    <button type="button" id="showLogin">
+                        Log in
+                    </button>
+                </p>
+
+            </form>
+
+        </section>
+
+    </main>
+
+    <footer class="auth-footer">
+        © 2026 UniTrace. Built for a smarter campus community.
+    </footer>
+
+</body>
+</html>

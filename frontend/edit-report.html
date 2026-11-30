@@ -1,0 +1,183 @@
+
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Edit Report | UniTrace</title>
+
+    <link rel="stylesheet" href="css/style.css">
+	<link rel="stylesheet" href="css/my-reports.css">
+
+    <script src="js/edit-report.js" defer></script>
+</head>
+
+<body>
+
+    <!-- NAVBAR -->
+    <header class="navbar">
+        <div class="nav-container">
+
+            <a href="index.html" class="logo">
+                <img src="assets/unitrace-logo.svg"
+                     alt="UniTrace Logo">
+            </a>
+
+            <nav class="nav-actions">
+                <a href="my-reports.html" class="login-link">
+                    My Reports
+                </a>
+
+                <a href="index.html" class="login-link">
+                    Home
+                </a>
+            </nav>
+
+        </div>
+    </header>
+
+
+    <!-- EDIT REPORT FORM -->
+    <section class="report-form-section" id="edit-report-section">
+
+        <div class="container report-form-layout">
+
+            <div class="form-intro">
+
+                <span class="eyebrow">MANAGE YOUR REPORT</span>
+
+                <h2>Update your item details.</h2>
+
+                <p>
+                    Keep your report accurate and up to date
+                    so your campus community can help.
+                </p>
+
+                <div class="form-side-note">
+                    <strong>A quick reminder</strong>
+
+                    <span>
+                        Make sure your item information and
+                        contact details are accurate.
+                    </span>
+                </div>
+
+            </div>
+
+
+            <form id="editReportForm" class="report-form">
+
+                <h3>Edit item report</h3>
+
+                <p class="form-subtitle">
+                    Update the information below.
+                </p>
+
+
+                <label for="reportStatus">Report type *</label>
+
+                <select id="reportStatus" required>
+                    <option value="lost">I lost an item</option>
+                    <option value="found">I found an item</option>
+                </select>
+
+
+                <label for="itemName">Item name *</label>
+
+                <input
+                    type="text"
+                    id="itemName"
+                    maxlength="80"
+                    required
+                >
+
+
+                <label for="itemCategory">Category *</label>
+
+                <select id="itemCategory" required>
+                    <option value="">Select a category</option>
+                    <option value="electronics">Electronics</option>
+                    <option value="accessories">Accessories</option>
+                    <option value="documents">Documents</option>
+                    <option value="other">Others</option>
+                </select>
+
+
+                <label for="itemLocation">Location *</label>
+
+                <input
+                    type="text"
+                    id="itemLocation"
+                    maxlength="100"
+                    required
+                >
+
+
+                <label for="itemDate">Date *</label>
+
+                <input
+                    type="date"
+                    id="itemDate"
+                    required
+                >
+
+
+                <div class="form-group">
+
+                    <label for="itemContact">
+                        Contact Information *
+                    </label>
+
+                    <input
+                        type="text"
+                        id="itemContact"
+                        required
+                    >
+
+                </div>
+
+
+                <label for="itemDescription">Description *</label>
+
+                <textarea
+                    id="itemDescription"
+                    rows="4"
+                    maxlength="500"
+                    required
+                ></textarea>
+
+
+                <button
+                    type="submit"
+                    class="primary-button submit-report"
+                    id="updateReportButton"
+                >
+                    Save Changes
+                </button>
+
+
+                <button
+                    type="button"
+                    class="secondary-button"
+                    id="cancelEditButton"
+                >
+                    Cancel
+                </button>
+
+
+                <p
+                    id="editFormMessage"
+                    class="form-message"
+                    role="status"
+                ></p>
+
+            </form>
+
+        </div>
+
+    </section>
+
+</body>
+</html>

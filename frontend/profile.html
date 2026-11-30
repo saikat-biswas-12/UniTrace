@@ -1,0 +1,106 @@
+
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>My Profile | UniTrace</title>
+
+    <link rel="stylesheet" href="css/style.css">
+    <link rel="stylesheet" href="css/profile.css">
+
+    <script src="js/profile.js" defer></script>
+</head>
+
+<body>
+
+    <!-- NAVBAR -->
+    <header class="navbar">
+        <div class="nav-container">
+
+            <a href="index.html" class="logo">
+                <img src="assets/unitrace-logo.svg" alt="UniTrace Logo">
+            </a>
+
+            <nav class="nav-actions">
+
+                <a href="index.html" class="login-link">Home</a>
+
+                <a href="my-reports.html" class="login-link">My Reports</a>
+
+                <button type="button" id="logoutButton" class="login-link">
+                    Log out
+                </button>
+
+            </nav>
+
+        </div>
+    </header>
+
+
+    <!-- PROFILE PAGE -->
+    <main class="profile-page">
+
+        <section class="profile-header">
+
+            <span class="eyebrow">ACCOUNT SETTINGS</span>
+
+            <h1>My Profile</h1>
+
+            <p>View your account information and manage your campus identity.</p>
+
+        </section>
+
+
+        <section class="profile-card">
+
+            <div class="profile-card-top">
+
+                <div class="profile-large-avatar" id="profileAvatar">
+                    U
+                </div>
+
+                <div>
+                    <h2 id="profileName">Loading...</h2>
+                    <p>UniTrace Member</p>
+                </div>
+
+            </div>
+
+            <div class="profile-divider"></div>
+
+            <div class="profile-information">
+
+                <div class="profile-info-item">
+                    <span>Full Name</span>
+                    <strong id="fullName">Loading...</strong>
+                </div>
+
+                <div class="profile-info-item">
+                    <span>Email Address</span>
+                    <strong id="emailAddress">Loading...</strong>
+                </div>
+
+                <div class="profile-info-item">
+                    <span>Account Role</span>
+                    <strong id="accountRole">Loading...</strong>
+                </div>
+
+            </div>
+
+            <div class="profile-card-actions">
+
+                <a href="my-reports.html" class="primary-button">
+                    View My Reports
+                </a>
+
+            </div>
+
+        </section>
+
+    </main>
+
+</body>
+</html>

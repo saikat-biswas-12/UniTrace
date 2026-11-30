@@ -1,0 +1,128 @@
+
+/* =====================================
+   PROFILE PAGE
+===================================== */
+
+.profile-page {
+    max-width: 1000px;
+    margin: 0 auto;
+    padding: 65px 24px 90px;
+}
+
+.profile-header {
+    margin-bottom: 35px;
+}
+
+.profile-header h1 {
+    color: #17365D;
+    font-size: 36px;
+    margin-bottom: 12px;
+}
+
+.profile-header p {
+    color: #64748B;
+    font-size: 15px;
+    line-height: 1.7;
+}
+
+.profile-card {
+    max-width: 720px;
+    background: #FFFFFF;
+    border: 1px solid #E5EAF1;
+    border-radius: 16px;
+    padding: 35px;
+    box-shadow: 0 8px 30px rgba(23, 54, 93, 0.05);
+}
+
+.profile-card-top {
+    display: flex;
+    align-items: center;
+    gap: 20px;
+}
+
+.profile-large-avatar {
+    width: 76px;
+    height: 76px;
+    border-radius: 50%;
+    background: #17365D;
+    color: #FFFFFF;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 30px;
+    font-weight: 700;
+}
+
+.profile-card-top h2 {
+    color: #17365D;
+    font-size: 23px;
+    margin-bottom: 7px;
+}
+
+.profile-card-top p {
+    color: #64748B;
+    font-size: 14px;
+}
+
+.profile-divider {
+    height: 1px;
+    background: #E5EAF1;
+    margin: 30px 0;
+}
+
+.profile-information {
+    display: grid;
+    gap: 25px;
+}
+
+.profile-info-item {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.profile-info-item span {
+    color: #64748B;
+    font-size: 13px;
+}
+
+.profile-info-item strong {
+    color: #182536;
+    font-size: 15px;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+.profile-card-actions {
+    margin-top: 35px;
+}
+
+@media (max-width: 650px) {
+
+    .profile-page {
+        padding: 40px 18px 60px;
+    }
+
+    .profile-header h1 {
+        font-size: 29px;
+    }
+
+    .profile-card {
+        padding: 24px 20px;
+    }
+
+    .profile-card-top {
+        gap: 14px;
+    }
+
+    .profile-large-avatar {
+        width: 62px;
+        height: 62px;
+        font-size: 25px;
+    }
+
+    .profile-card-top h2 {
+        font-size: 19px;
+    }
+
+}

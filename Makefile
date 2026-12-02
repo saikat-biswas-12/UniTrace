@@ -1,10 +1,12 @@
-
 CXX = g++
+
 CXXFLAGS = -std=c++17 -O2 -Wall -Ibackend/include
-LIBS = -lcpp-httplib -lsqlite3 -lsodium -pthread
+
+LIBS = -lcpp-httplib -lsodium -lpqxx -lpq -pthread
 
 TARGET = backend/unitrace
-SOURCE = backend/src/main.cpp
+
+SOURCE = backend/src/main.cpp backend/src/Database.cpp
 
 all: $(TARGET)
 

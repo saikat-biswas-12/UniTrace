@@ -7,11 +7,12 @@
 #include <algorithm>
 #include <stdexcept>
 #include <ctime>
+#include <cstdlib>
 
 #include <httplib.h>
 #include <nlohmann/json.hpp>
-#include <sqlite3.h>
 #include <sodium.h>
+#include "Database.h"
 
 using namespace std;
 using json = nlohmann::json;
@@ -22,10 +23,8 @@ namespace fs = std::filesystem;
 // GLOBAL VARIABLES
 // =====================================
 
-sqlite3* db = nullptr;
 mutex dbMutex;
 
-const string DATABASE_PATH = "backend/database/unitrace.db";
 const string UPLOAD_DIRECTORY = "backend/uploads";
 
 // =====================================
@@ -126,148 +125,21 @@ void sendError(httplib::Response& res, int status,
 }
 
 // =====================================
-// DATABASE COLUMN CHECK
-// =====================================
-
-bool addImageColumn() {
-    sqlite3_stmt* stmt = nullptr;
-
-    const char* checkSQL = "PRAGMA table_info(reports);";
-
-    if (sqlite3_prepare_v2(db, checkSQL, -1, &stmt, nullptr) != SQLITE_OK) {
-        cerr << "Failed to check database columns: "
-             << sqlite3_errmsg(db) << endl;
-        return false;
-    }
-
-    bool columnExists = false;
-
-    while (sqlite3_step(stmt) == SQLITE_ROW) {
-        const unsigned char* columnName = sqlite3_column_text(stmt, 1);
-
-        if (columnName &&
-            string(reinterpret_cast<const char*>(columnName)) == "image_path") {
-            columnExists = true;
-            break;
-        }
-    }
-
-    sqlite3_finalize(stmt);
-
-    if (!columnExists) {
-        const char* alterSQL =
-            "ALTER TABLE reports ADD COLUMN image_path TEXT;";
-
-        if (sqlite3_exec(db, alterSQL, nullptr, nullptr, nullptr) != SQLITE_OK) {
-            cerr << "Failed to add image_path column: "
-                 << sqlite3_errmsg(db) << endl;
-            return false;
-        }
-
-        cout << "image_path column added successfully!" << endl;
-    }
-
-    return true;
-}
-bool addContactColumn() {
-    sqlite3_stmt* stmt = nullptr;
-
-    const char* checkSQL = "PRAGMA table_info(reports);";
-
-    if (sqlite3_prepare_v2(db, checkSQL, -1, &stmt, nullptr) != SQLITE_OK) {
-        cerr << "Failed to check database columns: "
-             << sqlite3_errmsg(db) << endl;
-        return false;
-    }
-
-    bool columnExists = false;
-
-    while (sqlite3_step(stmt) == SQLITE_ROW) {
-        const unsigned char* columnName = sqlite3_column_text(stmt, 1);
-
-        if (columnName &&
-            string(reinterpret_cast<const char*>(columnName)) == "contact") {
-            columnExists = true;
-            break;
-        }
-    }
-
-    sqlite3_finalize(stmt);
-
-    if (!columnExists) {
-        const char* alterSQL =
-            "ALTER TABLE reports ADD COLUMN contact TEXT;";
-
-        if (sqlite3_exec(db, alterSQL, nullptr, nullptr, nullptr) != SQLITE_OK) {
-            cerr << "Failed to add contact column: "
-                 << sqlite3_errmsg(db) << endl;
-            return false;
-        }
-
-        cout << "contact column added successfully!" << endl;
-    }
-
-    return true;
-}
-// =====================================
 // INITIALIZE DATABASE
 // =====================================
 
 bool initializeDatabase() {
 
-    fs::create_directories("backend/database");
     fs::create_directories(UPLOAD_DIRECTORY);
 
-    int result = sqlite3_open(DATABASE_PATH.c_str(), &db);
-
-    if (result != SQLITE_OK) {
-        cerr << "Database connection failed: "
-             << sqlite3_errmsg(db) << endl;
+    if (!initializePostgreSQL()) {
+        cerr << "Unable to initialize PostgreSQL database."
+             << endl;
         return false;
     }
 
-    sqlite3_busy_timeout(db, 5000);
-
-    cout << "Database connected successfully!" << endl;
-
-    const char* createTableSQL = R"(
-        CREATE TABLE IF NOT EXISTS reports (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            status TEXT NOT NULL,
-            name TEXT NOT NULL,
-            category TEXT NOT NULL,
-            location TEXT NOT NULL,
-            item_date TEXT NOT NULL,
-            description TEXT,
-            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-            image_path TEXT
-        );
-    )";
-
-    char* errorMessage = nullptr;
-
-    result = sqlite3_exec(
-        db,
-        createTableSQL,
-        nullptr,
-        nullptr,
-        &errorMessage
-    );
-
-    if (result != SQLITE_OK) {
-        cerr << "Table creation failed: "
-             << errorMessage << endl;
-
-        sqlite3_free(errorMessage);
-        return false;
-    }
-
-    if (!addImageColumn()) {
-        return false;
-    }
-	if (!addContactColumn()) return false;
-
-    cout << "Database initialized successfully!" << endl;
+    cout << "Database initialized successfully!"
+         << endl;
 
     return true;
 }
@@ -290,13 +162,9 @@ int main() {
     cout << "Security library initialized successfully!"
          << endl;
 
-    // Initialize database
+    // Initialize PostgreSQL database
     if (!initializeDatabase()) {
         cerr << "Unable to initialize database." << endl;
-        if (db != nullptr) {
-            sqlite3_close(db);
-            db = nullptr;
-        }
         return 1;
     }
 
@@ -319,7 +187,7 @@ int main() {
     // Make uploaded images accessible
     if (!server.set_mount_point("/uploads", UPLOAD_DIRECTORY)) {
         cerr << "Failed to mount uploads directory!" << endl;
-        sqlite3_close(db);
+        closeDatabase();
         return 1;
     }
 
@@ -466,34 +334,34 @@ server.Options("/api/auth/logout",
             return;
         }
 
-        // Check duplicate email
+        // Check duplicate email using PostgreSQL
         {
             lock_guard<mutex> lock(dbMutex);
 
-            const char* checkSQL =
-                "SELECT id FROM users WHERE email = ? LIMIT 1;";
+            try {
+                pqxx::work transaction(*pgDb);
 
-            sqlite3_stmt* stmt = nullptr;
+                pqxx::result result = transaction.exec(
+                    "SELECT id FROM users "
+                    "WHERE LOWER(email) = LOWER($1) LIMIT 1;",
+                    pqxx::params{email}
+                );
 
-            if (sqlite3_prepare_v2(
-                    db, checkSQL, -1, &stmt, nullptr
-                ) != SQLITE_OK) {
+                bool exists = !result.empty();
+
+                transaction.commit();
+
+                if (exists) {
+                    sendError(res, 409,
+                        "An account with this email already exists.");
+                    return;
+                }
+            }
+            catch (const exception& e) {
+                cerr << "PostgreSQL email check error: "
+                     << e.what() << endl;
 
                 sendError(res, 500, "Database error.");
-                return;
-            }
-
-            sqlite3_bind_text(
-                stmt, 1, email.c_str(), -1, SQLITE_TRANSIENT
-            );
-
-            bool exists = sqlite3_step(stmt) == SQLITE_ROW;
-
-            sqlite3_finalize(stmt);
-
-            if (exists) {
-                sendError(res, 409,
-                    "An account with this email already exists.");
                 return;
             }
         }
@@ -510,63 +378,46 @@ server.Options("/api/auth/logout",
             return;
         }
 
-        // Save user in database
+        // Save user in PostgreSQL
         {
             lock_guard<mutex> lock(dbMutex);
 
-            const char* insertSQL = R"(
-                INSERT INTO users
-                (full_name, email, password_hash)
-                VALUES (?, ?, ?);
-            )";
+            try {
+                pqxx::work transaction(*pgDb);
 
-            sqlite3_stmt* stmt = nullptr;
+                pqxx::result result = transaction.exec(
+                    "INSERT INTO users "
+                    "(full_name, email, password_hash) "
+                    "VALUES ($1, $2, $3) RETURNING id;",
+                    pqxx::params{fullName, email, passwordHash}
+                );
 
-            if (sqlite3_prepare_v2(
-                    db, insertSQL, -1, &stmt, nullptr
-                ) != SQLITE_OK) {
+                long long userId = result[0][0].as<long long>();
 
-                sendError(res, 500, "Database error.");
+                transaction.commit();
+
+                response["success"] = true;
+                response["message"] =
+                    "Your UniTrace account has been created successfully.";
+
+                response["user"]["id"] = userId;
+                response["user"]["full_name"] = fullName;
+                response["user"]["email"] = email;
+                response["user"]["role"] = "user";
+            }
+            catch (const pqxx::unique_violation& e) {
+                sendError(res, 409,
+                    "An account with this email already exists.");
                 return;
             }
+            catch (const exception& e) {
+                cerr << "PostgreSQL user registration error: "
+                     << e.what() << endl;
 
-            sqlite3_bind_text(
-                stmt, 1, fullName.c_str(), -1, SQLITE_TRANSIENT
-            );
-
-            sqlite3_bind_text(
-                stmt, 2, email.c_str(), -1, SQLITE_TRANSIENT
-            );
-
-            sqlite3_bind_text(
-                stmt, 3, passwordHash.c_str(), -1, SQLITE_TRANSIENT
-            );
-
-            int result = sqlite3_step(stmt);
-
-            sqlite3_finalize(stmt);
-
-            if (result != SQLITE_DONE) {
-
-                if (sqlite3_errcode(db) == SQLITE_CONSTRAINT) {
-                    sendError(res, 409,
-                        "An account with this email already exists.");
-                } else {
-                    sendError(res, 500,
-                        "Unable to create your account.");
-                }
-
+                sendError(res, 500,
+                    "Unable to create your account.");
                 return;
             }
-
-            response["success"] = true;
-            response["message"] =
-                "Your UniTrace account has been created successfully.";
-
-            response["user"]["id"] = sqlite3_last_insert_rowid(db);
-            response["user"]["full_name"] = fullName;
-            response["user"]["email"] = email;
-            response["user"]["role"] = "user";
         }
 
         res.status = 201;
@@ -630,8 +481,8 @@ server.Options("/api/auth/logout",
             return;
         }
 
-        // Find user in database
-        int userId = 0;
+        // Find user in PostgreSQL
+        long long userId = 0;
         string fullName;
         string storedHash;
         string role;
@@ -639,39 +490,31 @@ server.Options("/api/auth/logout",
         {
             lock_guard<mutex> lock(dbMutex);
 
-            const char* selectSQL =
-                "SELECT id, full_name, password_hash, role "
-                "FROM users WHERE email = ? LIMIT 1;";
+            try {
+                pqxx::work transaction(*pgDb);
 
-            sqlite3_stmt* stmt = nullptr;
+                pqxx::result result = transaction.exec(
+                    "SELECT id, full_name, password_hash, role "
+                    "FROM users WHERE email = LOWER($1) LIMIT 1;",
+                    pqxx::params{email}
+                );
 
-            if (sqlite3_prepare_v2(
-                    db, selectSQL, -1, &stmt, nullptr
-                ) != SQLITE_OK) {
+                if (!result.empty()) {
+                    userId = result[0]["id"].as<long long>();
+                    fullName = result[0]["full_name"].as<string>();
+                    storedHash = result[0]["password_hash"].as<string>();
+                    role = result[0]["role"].as<string>();
+                }
+
+                transaction.commit();
+            }
+            catch (const exception& e) {
+                cerr << "PostgreSQL login lookup error: "
+                     << e.what() << endl;
 
                 sendError(res, 500, "Database error.");
                 return;
             }
-
-            sqlite3_bind_text(
-                stmt, 1, email.c_str(), -1, SQLITE_TRANSIENT
-            );
-
-            if (sqlite3_step(stmt) == SQLITE_ROW) {
-
-                userId = sqlite3_column_int(stmt, 0);
-
-                fullName = reinterpret_cast<const char*>(
-                    sqlite3_column_text(stmt, 1));
-
-                storedHash = reinterpret_cast<const char*>(
-                    sqlite3_column_text(stmt, 2));
-
-                role = reinterpret_cast<const char*>(
-                    sqlite3_column_text(stmt, 3));
-            }
-
-            sqlite3_finalize(stmt);
         }
 
         // Verify password
@@ -687,41 +530,26 @@ server.Options("/api/auth/logout",
         string sessionToken = generateSessionToken();
         string tokenHash = hashSessionToken(sessionToken);
 
-        // Session expires after 7 days
+        // Create session in PostgreSQL (expires after 7 days)
         {
             lock_guard<mutex> lock(dbMutex);
 
-            const char* sessionSQL = R"(
-                INSERT INTO sessions
-                (user_id, token_hash, expires_at)
-                VALUES (
-                    ?,
-                    ?,
-                    datetime('now', '+7 days')
+            try {
+                pqxx::work transaction(*pgDb);
+
+                transaction.exec(
+                    "INSERT INTO sessions "
+                    "(user_id, token_hash, expires_at) "
+                    "VALUES ($1, $2, CURRENT_TIMESTAMP + INTERVAL '7 days');",
+                    pqxx::params{userId, tokenHash}
                 );
-            )";
 
-            sqlite3_stmt* stmt = nullptr;
-
-            if (sqlite3_prepare_v2(
-                    db, sessionSQL, -1, &stmt, nullptr
-                ) != SQLITE_OK) {
-
-                sendError(res, 500, "Unable to create session.");
-                return;
+                transaction.commit();
             }
+            catch (const exception& e) {
+                cerr << "PostgreSQL session creation error: "
+                     << e.what() << endl;
 
-            sqlite3_bind_int(stmt, 1, userId);
-
-            sqlite3_bind_text(
-                stmt, 2, tokenHash.c_str(), -1, SQLITE_TRANSIENT
-            );
-
-            int result = sqlite3_step(stmt);
-
-            sqlite3_finalize(stmt);
-
-            if (result != SQLITE_DONE) {
                 sendError(res, 500, "Unable to create session.");
                 return;
             }
@@ -797,66 +625,50 @@ server.Options("/api/auth/logout",
         {
             lock_guard<mutex> lock(dbMutex);
 
-            const char* selectSQL = R"(
-                SELECT
-                    users.id,
-                    users.full_name,
-                    users.email,
-                    users.role
-                FROM sessions
-                INNER JOIN users
-                    ON sessions.user_id = users.id
-                WHERE sessions.token_hash = ?
-                  AND sessions.expires_at > datetime('now')
-                LIMIT 1;
-            )";
+            try {
+                pqxx::work transaction(*pgDb);
 
-            sqlite3_stmt* stmt = nullptr;
+                pqxx::result result = transaction.exec(
+                    "SELECT users.id, users.full_name, "
+                    "users.email, users.role "
+                    "FROM sessions "
+                    "INNER JOIN users ON sessions.user_id = users.id "
+                    "WHERE sessions.token_hash = $1 "
+                    "AND sessions.expires_at > CURRENT_TIMESTAMP "
+                    "LIMIT 1;",
+                    pqxx::params{tokenHash}
+                );
 
-            if (sqlite3_prepare_v2(
-                    db, selectSQL, -1, &stmt, nullptr
-                ) != SQLITE_OK) {
+                if (result.empty()) {
+                    transaction.commit();
+
+                    sendError(res, 401,
+                        "Session expired or invalid.");
+                    return;
+                }
+
+                response["success"] = true;
+                response["user"]["id"] =
+                    result[0]["id"].as<long long>();
+
+                response["user"]["full_name"] =
+                    result[0]["full_name"].as<string>();
+
+                response["user"]["email"] =
+                    result[0]["email"].as<string>();
+
+                response["user"]["role"] =
+                    result[0]["role"].as<string>();
+
+                transaction.commit();
+            }
+            catch (const exception& e) {
+                cerr << "PostgreSQL session verification error: "
+                     << e.what() << endl;
 
                 sendError(res, 500, "Database error.");
                 return;
             }
-
-            sqlite3_bind_text(
-                stmt, 1,
-                tokenHash.c_str(),
-                -1,
-                SQLITE_TRANSIENT
-            );
-
-            if (sqlite3_step(stmt) == SQLITE_ROW) {
-
-                response["success"] = true;
-                response["user"]["id"] =
-                    sqlite3_column_int(stmt, 0);
-
-                response["user"]["full_name"] =
-                    reinterpret_cast<const char*>(
-                        sqlite3_column_text(stmt, 1));
-
-                response["user"]["email"] =
-                    reinterpret_cast<const char*>(
-                        sqlite3_column_text(stmt, 2));
-
-                response["user"]["role"] =
-                    reinterpret_cast<const char*>(
-                        sqlite3_column_text(stmt, 3));
-
-            } else {
-
-                sqlite3_finalize(stmt);
-
-                sendError(res, 401,
-                    "Session expired or invalid.");
-
-                return;
-            }
-
-            sqlite3_finalize(stmt);
         }
 
         response["message"] = "Session is valid.";
@@ -908,32 +720,20 @@ server.Options("/api/auth/logout",
 
                 lock_guard<mutex> lock(dbMutex);
 
-                const char* deleteSQL =
-                    "DELETE FROM sessions WHERE token_hash = ?;";
+                try {
+                    pqxx::work transaction(*pgDb);
 
-                sqlite3_stmt* stmt = nullptr;
+                    transaction.exec(
+                        "DELETE FROM sessions WHERE token_hash = $1;",
+                        pqxx::params{tokenHash}
+                    );
 
-                if (sqlite3_prepare_v2(
-                        db, deleteSQL, -1, &stmt, nullptr
-                    ) != SQLITE_OK) {
-
-                    sendError(res, 500,
-                        "Unable to end session.");
-                    return;
+                    transaction.commit();
                 }
+                catch (const exception& e) {
+                    cerr << "PostgreSQL logout error: "
+                         << e.what() << endl;
 
-                sqlite3_bind_text(
-                    stmt, 1,
-                    tokenHash.c_str(),
-                    -1,
-                    SQLITE_TRANSIENT
-                );
-
-                int result = sqlite3_step(stmt);
-
-                sqlite3_finalize(stmt);
-
-                if (result != SQLITE_DONE) {
                     sendError(res, 500,
                         "Unable to end session.");
                     return;
@@ -1013,45 +813,34 @@ server.Options("/api/auth/logout",
 
         long long userId = 0;
 
-        const char* sessionSQL = R"(
-            SELECT user_id
-            FROM sessions
-            WHERE token_hash = ?
-              AND expires_at > datetime('now')
-            LIMIT 1;
-        )";
+        try {
+            pqxx::work transaction(*pgDb);
 
-        sqlite3_stmt* sessionStmt = nullptr;
+            pqxx::result sessionResult = transaction.exec(
+                "SELECT user_id FROM sessions "
+                "WHERE token_hash = $1 "
+                "AND expires_at > CURRENT_TIMESTAMP "
+                "LIMIT 1;",
+                pqxx::params{tokenHash}
+            );
 
-        if (sqlite3_prepare_v2(
-                db, sessionSQL, -1, &sessionStmt, nullptr
-            ) != SQLITE_OK) {
+            if (sessionResult.empty()) {
+                transaction.commit();
+                sendError(res, 401, "Session expired or invalid.");
+                return;
+            }
+
+            userId = sessionResult[0]["user_id"].as<long long>();
+
+            transaction.commit();
+        }
+        catch (const exception& e) {
+            cerr << "PostgreSQL report session verification error: "
+                 << e.what() << endl;
 
             sendError(res, 500, "Session verification failed.");
             return;
         }
-
-        sqlite3_bind_text(
-            sessionStmt,
-            1,
-            tokenHash.c_str(),
-            -1,
-            SQLITE_TRANSIENT
-        );
-
-        if (sqlite3_step(sessionStmt) == SQLITE_ROW) {
-
-            userId = sqlite3_column_int64(sessionStmt, 0);
-
-        } else {
-
-            sqlite3_finalize(sessionStmt);
-
-            sendError(res, 401, "Session expired or invalid.");
-            return;
-        }
-
-        sqlite3_finalize(sessionStmt);
 
         // Make sure the request is multipart
         if (!req.is_multipart_form_data()) {
@@ -1144,48 +933,35 @@ server.Options("/api/auth/logout",
         // =====================================
 
      
-        const char* insertSQL = R"(
-            INSERT INTO reports
-            (
-                status,
-                name,
-                category,
-                location,
-                item_date,
-                description,
-                contact,
-                user_id
-            )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?);
-        )";
+        // Insert report into PostgreSQL
+        long long reportId = 0;
 
+        try {
+            pqxx::work transaction(*pgDb);
 
-        sqlite3_stmt* stmt = nullptr;
+            pqxx::result result = transaction.exec(
+                "INSERT INTO reports "
+                "(status, name, category, location, item_date, "
+                "description, contact, user_id) "
+                "VALUES ($1, $2, $3, $4, $5, $6, $7, $8) "
+                "RETURNING id;",
+                pqxx::params{
+                    status, name, category, location,
+                    date, description, contact, userId
+                }
+            );
 
-        if (sqlite3_prepare_v2(db, insertSQL, -1, &stmt, nullptr) != SQLITE_OK) {
-            sendError(res, 500, "Database query preparation failed.");
-            return;
+            reportId = result[0]["id"].as<long long>();
+
+            transaction.commit();
         }
+        catch (const exception& e) {
+            cerr << "PostgreSQL report insertion error: "
+                 << e.what() << endl;
 
-        sqlite3_bind_text(stmt, 1, status.c_str(), -1, SQLITE_TRANSIENT);
-        sqlite3_bind_text(stmt, 2, name.c_str(), -1, SQLITE_TRANSIENT);
-        sqlite3_bind_text(stmt, 3, category.c_str(), -1, SQLITE_TRANSIENT);
-        sqlite3_bind_text(stmt, 4, location.c_str(), -1, SQLITE_TRANSIENT);
-        sqlite3_bind_text(stmt, 5, date.c_str(), -1, SQLITE_TRANSIENT);
-        sqlite3_bind_text(stmt, 6, description.c_str(), -1, SQLITE_TRANSIENT);
-		sqlite3_bind_text(stmt, 7, contact.c_str(), -1, SQLITE_TRANSIENT);
-		sqlite3_bind_int64(stmt, 8, userId);
-        int result = sqlite3_step(stmt);
-
-        sqlite3_finalize(stmt);
-
-        if (result != SQLITE_DONE) {
             sendError(res, 500, "Failed to save report.");
             return;
         }
-
-        // Get newly created report ID
-        long long reportId = sqlite3_last_insert_rowid(db);
 
         // =====================================
         // SAVE IMAGE FILE
@@ -1203,19 +979,20 @@ server.Options("/api/auth/logout",
 
             if (!outputFile.is_open()) {
 
-                sqlite3_stmt* deleteStmt = nullptr;
+                try {
+                    pqxx::work transaction(*pgDb);
 
-                sqlite3_prepare_v2(
-                    db,
-                    "DELETE FROM reports WHERE id = ?;",
-                    -1,
-                    &deleteStmt,
-                    nullptr
-                );
+                    transaction.exec(
+                        "DELETE FROM reports WHERE id = $1;",
+                        pqxx::params{reportId}
+                    );
 
-                sqlite3_bind_int64(deleteStmt, 1, reportId);
-                sqlite3_step(deleteStmt);
-                sqlite3_finalize(deleteStmt);
+                    transaction.commit();
+                }
+                catch (const exception& e) {
+                    cerr << "PostgreSQL report cleanup error: "
+                         << e.what() << endl;
+                }
 
                 sendError(res, 500, "Unable to save the uploaded image.");
                 return;
@@ -1233,19 +1010,20 @@ server.Options("/api/auth/logout",
                 std::error_code removeError;
                 fs::remove(fullPath, removeError);
 
-                sqlite3_stmt* deleteStmt = nullptr;
+                try {
+                    pqxx::work transaction(*pgDb);
 
-                sqlite3_prepare_v2(
-                    db,
-                    "DELETE FROM reports WHERE id = ?;",
-                    -1,
-                    &deleteStmt,
-                    nullptr
-                );
+                    transaction.exec(
+                        "DELETE FROM reports WHERE id = $1;",
+                        pqxx::params{reportId}
+                    );
 
-                sqlite3_bind_int64(deleteStmt, 1, reportId);
-                sqlite3_step(deleteStmt);
-                sqlite3_finalize(deleteStmt);
+                    transaction.commit();
+                }
+                catch (const exception& e) {
+                    cerr << "PostgreSQL report cleanup error: "
+                         << e.what() << endl;
+                }
 
                 sendError(res, 500, "Failed to write the image file.");
                 return;
@@ -1254,33 +1032,21 @@ server.Options("/api/auth/logout",
             // Store relative image path
             imagePath = "uploads/" + fileName;
 
-            const char* updateSQL =
-                "UPDATE reports SET image_path = ? WHERE id = ?;";
+            // Update image path in PostgreSQL
+            try {
+                pqxx::work transaction(*pgDb);
 
-            sqlite3_stmt* updateStmt = nullptr;
+                transaction.exec(
+                    "UPDATE reports SET image_path = $1 WHERE id = $2;",
+                    pqxx::params{imagePath, reportId}
+                );
 
-            if (sqlite3_prepare_v2(
-                    db, updateSQL, -1, &updateStmt, nullptr
-                ) != SQLITE_OK) {
-
-                std::error_code removeError;
-                fs::remove(fullPath, removeError);
-
-                sendError(res, 500, "Failed to update image information.");
-                return;
+                transaction.commit();
             }
+            catch (const exception& e) {
+                cerr << "PostgreSQL image path update error: "
+                     << e.what() << endl;
 
-            sqlite3_bind_text(
-                updateStmt, 1, imagePath.c_str(), -1, SQLITE_TRANSIENT
-            );
-
-            sqlite3_bind_int64(updateStmt, 2, reportId);
-
-            int updateResult = sqlite3_step(updateStmt);
-
-            sqlite3_finalize(updateStmt);
-
-            if (updateResult != SQLITE_DONE) {
                 std::error_code removeError;
                 fs::remove(fullPath, removeError);
 
@@ -1315,72 +1081,59 @@ server.Options("/api/auth/logout",
 
         lock_guard<mutex> lock(dbMutex);
 
-        const char* selectSQL = R"(
-            SELECT
-                id,
-                status,
-                name,
-                category,
-                location,
-                item_date,
-                description,
-                created_at,
-                image_path,
-                contact
-            FROM reports
-            ORDER BY id DESC;
-        )";
+        try {
+            pqxx::work transaction(*pgDb);
 
-        sqlite3_stmt* stmt = nullptr;
+            pqxx::result result = transaction.exec(
+                "SELECT id, status, name, category, location, "
+                "item_date, description, created_at, image_path, contact "
+                "FROM reports ORDER BY id DESC;"
+            );
 
-        if (sqlite3_prepare_v2(db, selectSQL, -1, &stmt, nullptr) != SQLITE_OK) {
+            json reports = json::array();
+
+            for (const auto& row : result) {
+                json report;
+
+                report["id"] = row["id"].as<long long>();
+                report["status"] = row["status"].as<string>();
+                report["name"] = row["name"].as<string>();
+                report["category"] = row["category"].as<string>();
+                report["location"] = row["location"].as<string>();
+                report["date"] = row["item_date"].as<string>();
+
+                report["description"] =
+                    row["description"].is_null()
+                        ? ""
+                        : row["description"].as<string>();
+
+                report["created_at"] =
+                    row["created_at"].as<string>();
+
+                report["contact"] =
+                    row["contact"].is_null()
+                        ? ""
+                        : row["contact"].as<string>();
+
+                report["image_path"] =
+                    row["image_path"].is_null()
+                        ? json(nullptr)
+                        : json(row["image_path"].as<string>());
+
+                reports.push_back(report);
+            }
+
+            transaction.commit();
+
+            res.set_content(reports.dump(), "application/json");
+        }
+        catch (const exception& e) {
+            cerr << "PostgreSQL get reports error: "
+                 << e.what() << endl;
+
             sendError(res, 500, "Failed to retrieve reports.");
             return;
         }
-
-        json reports = json::array();
-
-        while (sqlite3_step(stmt) == SQLITE_ROW) {
-
-            json report;
-
-            report["id"] = sqlite3_column_int64(stmt, 0);
-
-            auto getText = [&](int column) -> string {
-                const unsigned char* value =
-                    sqlite3_column_text(stmt, column);
-
-                if (value == nullptr) {
-                    return "";
-                }
-
-                return reinterpret_cast<const char*>(value);
-            };
-
-            report["status"] = getText(1);
-            report["name"] = getText(2);
-            report["category"] = getText(3);
-            report["location"] = getText(4);
-            report["date"] = getText(5);
-            report["description"] = getText(6);
-            report["created_at"] = getText(7);
-
-            string savedImagePath = getText(8);
-			report["contact"] = getText(9);
-
-            if (savedImagePath.empty()) {
-                report["image_path"] = nullptr;
-            }
-            else {
-                report["image_path"] = savedImagePath;
-            }
-
-            reports.push_back(report);
-        }
-
-        sqlite3_finalize(stmt);
-
-        res.set_content(reports.dump(), "application/json");
     });
 
 	    // =====================================
@@ -1392,9 +1145,8 @@ server.Options("/api/auth/logout",
 
         lock_guard<mutex> lock(dbMutex);
 
-        // VERIFY USER SESSION
+        // VERIFY USER SESSION AND RETRIEVE REPORTS
         string cookieHeader = req.get_header_value("Cookie");
-
         const string cookieName = "unitrace_session=";
 
         size_t cookiePosition = cookieHeader.find(cookieName);
@@ -1418,106 +1170,79 @@ server.Options("/api/auth/logout",
         }
 
         string tokenHash = hashSessionToken(sessionToken);
-        long long userId = 0;
 
-        const char* sessionSQL = R"(
-            SELECT user_id
-            FROM sessions
-            WHERE token_hash = ?
-              AND expires_at > datetime('now')
-            LIMIT 1;
-        )";
+        try {
+            pqxx::work transaction(*pgDb);
 
-        sqlite3_stmt* sessionStmt = nullptr;
+            pqxx::result sessionResult = transaction.exec(
+                "SELECT user_id FROM sessions "
+                "WHERE token_hash = $1 "
+                "AND expires_at > CURRENT_TIMESTAMP "
+                "LIMIT 1;",
+                pqxx::params{tokenHash}
+            );
 
-        if (sqlite3_prepare_v2(db, sessionSQL, -1, &sessionStmt, nullptr) != SQLITE_OK) {
-            sendError(res, 500, "Session verification failed.");
-            return;
+            if (sessionResult.empty()) {
+                transaction.commit();
+                sendError(res, 401, "Session expired or invalid.");
+                return;
+            }
+
+            long long userId =
+                sessionResult[0]["user_id"].as<long long>();
+
+            pqxx::result result = transaction.exec(
+                "SELECT id, status, name, category, location, "
+                "item_date, description, created_at, image_path, contact "
+                "FROM reports WHERE user_id = $1 "
+                "ORDER BY id DESC;",
+                pqxx::params{userId}
+            );
+
+            json reports = json::array();
+
+            for (const auto& row : result) {
+                json report;
+
+                report["id"] = row["id"].as<long long>();
+                report["status"] = row["status"].as<string>();
+                report["name"] = row["name"].as<string>();
+                report["category"] = row["category"].as<string>();
+                report["location"] = row["location"].as<string>();
+                report["date"] = row["item_date"].as<string>();
+
+                report["description"] =
+                    row["description"].is_null()
+                        ? ""
+                        : row["description"].as<string>();
+
+                report["created_at"] =
+                    row["created_at"].as<string>();
+
+                report["contact"] =
+                    row["contact"].is_null()
+                        ? ""
+                        : row["contact"].as<string>();
+
+                report["image_path"] =
+                    row["image_path"].is_null()
+                        ? json(nullptr)
+                        : json(row["image_path"].as<string>());
+
+                reports.push_back(report);
+            }
+
+            transaction.commit();
+
+            res.set_content(reports.dump(), "application/json");
         }
+        catch (const exception& e) {
+            cerr << "PostgreSQL my reports error: "
+                 << e.what() << endl;
 
-        sqlite3_bind_text(
-            sessionStmt, 1, tokenHash.c_str(), -1, SQLITE_TRANSIENT
-        );
-
-        if (sqlite3_step(sessionStmt) == SQLITE_ROW) {
-            userId = sqlite3_column_int64(sessionStmt, 0);
-        } else {
-            sqlite3_finalize(sessionStmt);
-            sendError(res, 401, "Session expired or invalid.");
-            return;
-        }
-
-        sqlite3_finalize(sessionStmt);
-
-        // RETRIEVE ONLY THE LOGGED-IN USER'S REPORTS
-        const char* selectSQL = R"(
-            SELECT
-                id,
-                status,
-                name,
-                category,
-                location,
-                item_date,
-                description,
-                created_at,
-                image_path,
-                contact
-            FROM reports
-            WHERE user_id = ?
-            ORDER BY id DESC;
-        )";
-
-        sqlite3_stmt* stmt = nullptr;
-
-        if (sqlite3_prepare_v2(db, selectSQL, -1, &stmt, nullptr) != SQLITE_OK) {
             sendError(res, 500, "Failed to retrieve your reports.");
             return;
         }
-
-        sqlite3_bind_int64(stmt, 1, userId);
-
-        json reports = json::array();
-
-        while (sqlite3_step(stmt) == SQLITE_ROW) {
-
-            json report;
-
-            report["id"] = sqlite3_column_int64(stmt, 0);
-
-            auto getText = [&](int column) -> string {
-                const unsigned char* value =
-                    sqlite3_column_text(stmt, column);
-
-                if (value == nullptr) {
-                    return "";
-                }
-
-                return reinterpret_cast<const char*>(value);
-            };
-
-            report["status"] = getText(1);
-            report["name"] = getText(2);
-            report["category"] = getText(3);
-            report["location"] = getText(4);
-            report["date"] = getText(5);
-            report["description"] = getText(6);
-            report["created_at"] = getText(7);
-            report["contact"] = getText(9);
-
-            string savedImagePath = getText(8);
-
-            if (savedImagePath.empty()) {
-                report["image_path"] = nullptr;
-            } else {
-                report["image_path"] = savedImagePath;
-            }
-
-            reports.push_back(report);
-        }
-
-        sqlite3_finalize(stmt);
-
-        res.set_content(reports.dump(), "application/json");
     });
 
 // =====================================
@@ -1531,80 +1256,61 @@ server.Get(R"(/api/reports/(\d+))",
 
         long long reportId = stoll(req.matches[1].str());
 
-        const char* selectSQL = R"(
-            SELECT
-                id,
-                status,
-                name,
-                category,
-                location,
-                item_date,
-                description,
-                created_at,
-                image_path,
-                contact
-            FROM reports
-            WHERE id = ?
-            LIMIT 1;
-        )";
+        try {
+            pqxx::work transaction(*pgDb);
 
-        sqlite3_stmt* stmt = nullptr;
+            pqxx::result result = transaction.exec(
+                "SELECT id, status, name, category, location, "
+                "item_date, description, created_at, image_path, contact "
+                "FROM reports WHERE id = $1 LIMIT 1;",
+                pqxx::params{reportId}
+            );
 
-        if (sqlite3_prepare_v2(
-                db, selectSQL, -1, &stmt, nullptr
-            ) != SQLITE_OK) {
+            if (result.empty()) {
+                transaction.commit();
+                sendError(res, 404, "Report not found.");
+                return;
+            }
+
+            const auto& row = result[0];
+
+            json report;
+
+            report["id"] = row["id"].as<long long>();
+            report["status"] = row["status"].as<string>();
+            report["name"] = row["name"].as<string>();
+            report["category"] = row["category"].as<string>();
+            report["location"] = row["location"].as<string>();
+            report["date"] = row["item_date"].as<string>();
+
+            report["description"] =
+                row["description"].is_null()
+                    ? ""
+                    : row["description"].as<string>();
+
+            report["created_at"] = row["created_at"].as<string>();
+
+            report["contact"] =
+                row["contact"].is_null()
+                    ? ""
+                    : row["contact"].as<string>();
+
+            report["image_path"] =
+                row["image_path"].is_null()
+                    ? json(nullptr)
+                    : json(row["image_path"].as<string>());
+
+            transaction.commit();
+
+            res.set_content(report.dump(), "application/json");
+        }
+        catch (const exception& e) {
+            cerr << "PostgreSQL single report error: "
+                 << e.what() << endl;
 
             sendError(res, 500, "Failed to retrieve report.");
             return;
         }
-
-        sqlite3_bind_int64(stmt, 1, reportId);
-
-        if (sqlite3_step(stmt) != SQLITE_ROW) {
-
-            sqlite3_finalize(stmt);
-
-            sendError(res, 404, "Report not found.");
-            return;
-        }
-
-        json report;
-
-        report["id"] = sqlite3_column_int64(stmt, 0);
-
-        auto getText = [&](int column) -> string {
-
-            const unsigned char* value =
-                sqlite3_column_text(stmt, column);
-
-            if (value == nullptr) {
-                return "";
-            }
-
-            return reinterpret_cast<const char*>(value);
-        };
-
-        report["status"] = getText(1);
-        report["name"] = getText(2);
-        report["category"] = getText(3);
-        report["location"] = getText(4);
-        report["date"] = getText(5);
-        report["description"] = getText(6);
-        report["created_at"] = getText(7);
-        report["contact"] = getText(9);
-
-        string savedImagePath = getText(8);
-
-        if (savedImagePath.empty()) {
-            report["image_path"] = nullptr;
-        } else {
-            report["image_path"] = savedImagePath;
-        }
-
-        sqlite3_finalize(stmt);
-
-        res.set_content(report.dump(), "application/json");
-
     }
 );
 
@@ -1618,26 +1324,19 @@ server.Get(R"(/api/reports/(\d+))",
 
             lock_guard<mutex> lock(dbMutex);
 
-            // VERIFY USER SESSION
-            string cookieHeader =
-                req.get_header_value("Cookie");
+            // VERIFY USER SESSION AND DELETE OWN REPORT
+            string cookieHeader = req.get_header_value("Cookie");
+            const string cookieName = "unitrace_session=";
 
-            const string cookieName =
-                "unitrace_session=";
-
-            size_t cookiePosition =
-                cookieHeader.find(cookieName);
+            size_t cookiePosition = cookieHeader.find(cookieName);
 
             if (cookiePosition == string::npos) {
                 sendError(res, 401, "Please log in to delete a report.");
                 return;
             }
 
-            size_t tokenStart =
-                cookiePosition + cookieName.length();
-
-            size_t tokenEnd =
-                cookieHeader.find(';', tokenStart);
+            size_t tokenStart = cookiePosition + cookieName.length();
+            size_t tokenEnd = cookieHeader.find(';', tokenStart);
 
             string sessionToken = cookieHeader.substr(
                 tokenStart,
@@ -1646,109 +1345,62 @@ server.Get(R"(/api/reports/(\d+))",
                     : tokenEnd - tokenStart
             );
 
-            if (sessionToken.empty() ||
-                sessionToken.length() != 64) {
-
+            if (sessionToken.empty() || sessionToken.length() != 64) {
                 sendError(res, 401, "Invalid session.");
                 return;
             }
 
-            string tokenHash =
-                hashSessionToken(sessionToken);
+            string tokenHash = hashSessionToken(sessionToken);
+            long long reportId = stoll(req.matches[1].str());
 
-            long long userId = 0;
+            try {
+                pqxx::work transaction(*pgDb);
 
-            const char* sessionSQL = R"(
-                SELECT user_id
-                FROM sessions
-                WHERE token_hash = ?
-                  AND expires_at > datetime('now')
-                LIMIT 1;
-            )";
+                pqxx::result sessionResult = transaction.exec(
+                    "SELECT user_id FROM sessions "
+                    "WHERE token_hash = $1 "
+                    "AND expires_at > CURRENT_TIMESTAMP "
+                    "LIMIT 1;",
+                    pqxx::params{tokenHash}
+                );
 
-            sqlite3_stmt* sessionStmt = nullptr;
+                if (sessionResult.empty()) {
+                    transaction.commit();
+                    sendError(res, 401, "Session expired or invalid.");
+                    return;
+                }
 
-            if (sqlite3_prepare_v2(
-                    db, sessionSQL, -1,
-                    &sessionStmt, nullptr
-                ) != SQLITE_OK) {
+                long long userId =
+                    sessionResult[0]["user_id"].as<long long>();
 
-                sendError(res, 500, "Session verification failed.");
-                return;
+                pqxx::result deleteResult = transaction.exec(
+                    "DELETE FROM reports "
+                    "WHERE id = $1 AND user_id = $2;",
+                    pqxx::params{reportId, userId}
+                );
+
+                if (deleteResult.affected_rows() == 0) {
+                    transaction.commit();
+                    sendError(res, 404, "Report not found.");
+                    return;
+                }
+
+                transaction.commit();
+
+                json response = {
+                    {"success", true},
+                    {"message", "Report deleted successfully."}
+                };
+
+                res.set_content(response.dump(), "application/json");
             }
-
-            sqlite3_bind_text(
-                sessionStmt, 1,
-                tokenHash.c_str(), -1,
-                SQLITE_TRANSIENT
-            );
-
-            if (sqlite3_step(sessionStmt) == SQLITE_ROW) {
-
-                userId =
-                    sqlite3_column_int64(sessionStmt, 0);
-
-            } else {
-
-                sqlite3_finalize(sessionStmt);
-
-                sendError(res, 401, "Session expired or invalid.");
-                return;
-            }
-
-            sqlite3_finalize(sessionStmt);
-
-            // GET REPORT ID
-            long long reportId =
-                stoll(req.matches[1].str());
-
-            // DELETE ONLY THE OWNER'S REPORT
-            const char* deleteSQL = R"(
-                DELETE FROM reports
-                WHERE id = ?
-                  AND user_id = ?;
-            )";
-
-            sqlite3_stmt* stmt = nullptr;
-
-            if (sqlite3_prepare_v2(
-                    db, deleteSQL, -1,
-                    &stmt, nullptr
-                ) != SQLITE_OK) {
-
-                sendError(res, 500, "Failed to prepare report deletion.");
-                return;
-            }
-
-            sqlite3_bind_int64(stmt, 1, reportId);
-            sqlite3_bind_int64(stmt, 2, userId);
-
-            int result = sqlite3_step(stmt);
-
-            sqlite3_finalize(stmt);
-
-            if (result != SQLITE_DONE) {
+            catch (const exception& e) {
+                cerr << "PostgreSQL report deletion error: "
+                     << e.what() << endl;
 
                 sendError(res, 500, "Failed to delete report.");
                 return;
             }
-
-            if (sqlite3_changes(db) == 0) {
-
-                sendError(res, 404, "Report not found.");
-                return;
-            }
-
-            json response = {
-                {"success", true},
-                {"message", "Report deleted successfully."}
-            };
-
-            res.set_content(
-                response.dump(),
-                "application/json"
-            );
-
         }
     );
 
@@ -1763,25 +1415,18 @@ server.Get(R"(/api/reports/(\d+))",
             lock_guard<mutex> lock(dbMutex);
 
             // VERIFY USER SESSION
-            string cookieHeader =
-                req.get_header_value("Cookie");
+            string cookieHeader = req.get_header_value("Cookie");
+            const string cookieName = "unitrace_session=";
 
-            const string cookieName =
-                "unitrace_session=";
-
-            size_t cookiePosition =
-                cookieHeader.find(cookieName);
+            size_t cookiePosition = cookieHeader.find(cookieName);
 
             if (cookiePosition == string::npos) {
                 sendError(res, 401, "Please log in to edit a report.");
                 return;
             }
 
-            size_t tokenStart =
-                cookiePosition + cookieName.length();
-
-            size_t tokenEnd =
-                cookieHeader.find(';', tokenStart);
+            size_t tokenStart = cookiePosition + cookieName.length();
+            size_t tokenEnd = cookieHeader.find(';', tokenStart);
 
             string sessionToken = cookieHeader.substr(
                 tokenStart,
@@ -1790,60 +1435,13 @@ server.Get(R"(/api/reports/(\d+))",
                     : tokenEnd - tokenStart
             );
 
-            if (sessionToken.empty() ||
-                sessionToken.length() != 64) {
-
+            if (sessionToken.empty() || sessionToken.length() != 64) {
                 sendError(res, 401, "Invalid session.");
                 return;
             }
 
-            string tokenHash =
-                hashSessionToken(sessionToken);
-
-            long long userId = 0;
-
-            const char* sessionSQL = R"(
-                SELECT user_id
-                FROM sessions
-                WHERE token_hash = ?
-                  AND expires_at > datetime('now')
-                LIMIT 1;
-            )";
-
-            sqlite3_stmt* sessionStmt = nullptr;
-
-            if (sqlite3_prepare_v2(
-                    db, sessionSQL, -1,
-                    &sessionStmt, nullptr
-                ) != SQLITE_OK) {
-
-                sendError(res, 500, "Session verification failed.");
-                return;
-            }
-
-            sqlite3_bind_text(
-                sessionStmt, 1,
-                tokenHash.c_str(), -1,
-                SQLITE_TRANSIENT
-            );
-
-            if (sqlite3_step(sessionStmt) == SQLITE_ROW) {
-
-                userId =
-                    sqlite3_column_int64(sessionStmt, 0);
-
-            } else {
-
-                sqlite3_finalize(sessionStmt);
-                sendError(res, 401, "Session expired or invalid.");
-                return;
-            }
-
-            sqlite3_finalize(sessionStmt);
-
-            // GET REPORT ID
-            long long reportId =
-                stoll(req.matches[1].str());
+            string tokenHash = hashSessionToken(sessionToken);
+            long long reportId = stoll(req.matches[1].str());
 
             // PARSE JSON BODY
             json requestData;
@@ -1857,17 +1455,11 @@ server.Get(R"(/api/reports/(\d+))",
 
             // VALIDATE REQUIRED FIELDS
             const vector<string> requiredFields = {
-                "status",
-                "name",
-                "category",
-                "location",
-                "date",
-                "description",
-                "contact"
+                "status", "name", "category", "location",
+                "date", "description", "contact"
             };
 
             for (const string& field : requiredFields) {
-
                 if (!requestData.contains(field) ||
                     !requestData[field].is_string() ||
                     requestData[field].get<string>().empty()) {
@@ -1877,125 +1469,113 @@ server.Get(R"(/api/reports/(\d+))",
                 }
             }
 
-            string status =
-                requestData["status"].get<string>();
-
-            string name =
-                requestData["name"].get<string>();
-
-            string category =
-                requestData["category"].get<string>();
-
-            string location =
-                requestData["location"].get<string>();
-
-            string date =
-                requestData["date"].get<string>();
-
-            string description =
-                requestData["description"].get<string>();
-
-            string contact =
-                requestData["contact"].get<string>();
+            string status = requestData["status"].get<string>();
+            string name = requestData["name"].get<string>();
+            string category = requestData["category"].get<string>();
+            string location = requestData["location"].get<string>();
+            string date = requestData["date"].get<string>();
+            string description = requestData["description"].get<string>();
+            string contact = requestData["contact"].get<string>();
 
             if (status != "lost" && status != "found") {
                 sendError(res, 400, "Invalid report status.");
                 return;
             }
 
-            // UPDATE ONLY THE OWNER'S REPORT
-            const char* updateSQL = R"(
-                UPDATE reports
-                SET
-                    status = ?,
-                    name = ?,
-                    category = ?,
-                    location = ?,
-                    item_date = ?,
-                    description = ?,
-                    contact = ?
-                WHERE id = ?
-                  AND user_id = ?;
-            )";
+            // VERIFY SESSION AND UPDATE ONLY THE OWNER'S REPORT
+            try {
+                pqxx::work transaction(*pgDb);
 
-            sqlite3_stmt* stmt = nullptr;
+                pqxx::result sessionResult = transaction.exec(
+                    "SELECT user_id FROM sessions "
+                    "WHERE token_hash = $1 "
+                    "AND expires_at > CURRENT_TIMESTAMP "
+                    "LIMIT 1;",
+                    pqxx::params{tokenHash}
+                );
 
-            if (sqlite3_prepare_v2(
-                    db, updateSQL, -1,
-                    &stmt, nullptr
-                ) != SQLITE_OK) {
+                if (sessionResult.empty()) {
+                    transaction.commit();
+                    sendError(res, 401, "Session expired or invalid.");
+                    return;
+                }
 
-                sendError(res, 500, "Failed to prepare report update.");
-                return;
+                long long userId =
+                    sessionResult[0]["user_id"].as<long long>();
+
+                pqxx::result updateResult = transaction.exec(
+                    "UPDATE reports SET "
+                    "status = $1, name = $2, category = $3, "
+                    "location = $4, item_date = $5, "
+                    "description = $6, contact = $7 "
+                    "WHERE id = $8 AND user_id = $9;",
+                    pqxx::params{
+                        status, name, category, location,
+                        date, description, contact,
+                        reportId, userId
+                    }
+                );
+
+                if (updateResult.affected_rows() == 0) {
+                    transaction.commit();
+                    sendError(res, 404,
+                        "Report not found or you do not own it.");
+                    return;
+                }
+
+                transaction.commit();
+
+                json response = {
+                    {"success", true},
+                    {"message", "Report updated successfully."}
+                };
+
+                res.set_content(response.dump(), "application/json");
             }
+            catch (const exception& e) {
+                cerr << "PostgreSQL report update error: "
+                     << e.what() << endl;
 
-            sqlite3_bind_text(stmt, 1, status.c_str(), -1, SQLITE_TRANSIENT);
-            sqlite3_bind_text(stmt, 2, name.c_str(), -1, SQLITE_TRANSIENT);
-            sqlite3_bind_text(stmt, 3, category.c_str(), -1, SQLITE_TRANSIENT);
-            sqlite3_bind_text(stmt, 4, location.c_str(), -1, SQLITE_TRANSIENT);
-            sqlite3_bind_text(stmt, 5, date.c_str(), -1, SQLITE_TRANSIENT);
-            sqlite3_bind_text(stmt, 6, description.c_str(), -1, SQLITE_TRANSIENT);
-            sqlite3_bind_text(stmt, 7, contact.c_str(), -1, SQLITE_TRANSIENT);
-            sqlite3_bind_int64(stmt, 8, reportId);
-            sqlite3_bind_int64(stmt, 9, userId);
-
-            int result = sqlite3_step(stmt);
-
-            sqlite3_finalize(stmt);
-
-            if (result != SQLITE_DONE) {
                 sendError(res, 500, "Failed to update report.");
                 return;
             }
-
-            if (sqlite3_changes(db) == 0) {
-                sendError(res, 404, "Report not found or you do not own it.");
-                return;
-            }
-
-            json response = {
-                {"success", true},
-                {"message", "Report updated successfully."}
-            };
-
-            res.set_content(
-                response.dump(),
-                "application/json"
-            );
-
         }
     );
 
     // =====================================
     // START SERVER
     // =====================================
-
     cout << endl;
+
+    const char* portEnvironment = getenv("PORT");
+
+    int port = 8080;
+
+    if (portEnvironment != nullptr) {
+        port = atoi(portEnvironment);
+    }
+
     cout << "================================" << endl;
     cout << "          UniTrace API          " << endl;
     cout << "================================" << endl;
-    cout << "Server:  http://localhost:8080" << endl;
-    cout << "Health:  http://localhost:8080/api/health" << endl;
-    cout << "Reports: http://localhost:8080/api/reports" << endl;
-    cout << "Uploads: http://localhost:8080/uploads/" << endl;
+    cout << "Server Port: " << port << endl;
+    cout << "Health:      /api/health" << endl;
+    cout << "Reports:     /api/reports" << endl;
+    cout << "Uploads:     /uploads/" << endl;
     cout << "================================" << endl;
     cout << "Server is starting..." << endl;
 
-    bool serverStarted = server.listen("0.0.0.0", 8080);
+    bool serverStarted = server.listen("0.0.0.0", port);
 
     if (!serverStarted) {
         cerr << "Server failed to start. Is port 8080 already in use?"
              << endl;
     }
 
-    // Close database
+    // Close PostgreSQL database
     {
         lock_guard<mutex> lock(dbMutex);
-
-        if (db != nullptr) {
-            sqlite3_close(db);
-            db = nullptr;
-        }
+        closeDatabase();
     }
 
     return serverStarted ? 0 : 1;

@@ -26,3 +26,12 @@ backend/unitrace
 .vscode/
 .idea/
 .DS_Store
+
+# Local backup files
+*.sqlite-backup
+*~
+cookies.txt
+
+# Compiled backend
+backend/unitrace
+backend/test/neon_test

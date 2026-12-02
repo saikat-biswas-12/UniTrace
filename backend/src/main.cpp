@@ -174,12 +174,51 @@ int main() {
     // SERVER CONFIGURATION
     // =====================================
 
-   server.set_default_headers({
-    {"Access-Control-Allow-Origin", "http://localhost:5500"},
-   {"Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS"},
-    {"Access-Control-Allow-Headers", "Content-Type"},
-    {"Access-Control-Allow-Credentials", "true"}
-});
+    // =====================================
+    // CORS CONFIGURATION
+    // =====================================
+
+    server.set_pre_routing_handler(
+        [](const httplib::Request& req,
+           httplib::Response& res) {
+
+            const string origin =
+                req.get_header_value("Origin");
+
+            const bool allowedOrigin =
+                origin == "http://localhost:5500" ||
+                origin == "https://saikat-biswas-12.github.io";
+
+            if (allowedOrigin) {
+                res.set_header(
+                    "Access-Control-Allow-Origin", origin
+                );
+
+                res.set_header(
+                    "Access-Control-Allow-Credentials", "true"
+                );
+
+                res.set_header(
+                    "Access-Control-Allow-Methods",
+                    "GET, POST, PUT, DELETE, OPTIONS"
+                );
+
+                res.set_header(
+                    "Access-Control-Allow-Headers", "Content-Type"
+                );
+
+                res.set_header("Vary", "Origin");
+            }
+
+            // Handle all CORS preflight requests
+            if (req.method == "OPTIONS") {
+                res.status = 204;
+                return httplib::Server::HandlerResponse::Handled;
+            }
+
+            return httplib::Server::HandlerResponse::Unhandled;
+        }
+    );
 
     // Maximum request size: 6 MB
     server.set_payload_max_length(6 * 1024 * 1024);

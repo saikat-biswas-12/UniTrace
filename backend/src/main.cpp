@@ -917,7 +917,7 @@ server.Options("/api/auth/logout",
         res.set_header(
             "Set-Cookie",
             "unitrace_session=" + sessionToken +
-            "; HttpOnly; SameSite=Lax; Path=/; Max-Age=604800"
+            "; HttpOnly; SameSite=None; Secure; Path=/; Max-Age=604800"
         );
 
         json response;
@@ -1112,7 +1112,7 @@ server.Options("/api/auth/logout",
         // Clear browser session cookie
         res.set_header(
             "Set-Cookie",
-            "unitrace_session=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0"
+            "unitrace_session=; HttpOnly; SameSite=None; Secure; Path=/; Max-Age=0"
         );
 
         json response;

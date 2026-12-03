@@ -11,7 +11,9 @@ RUN apt-get update && apt-get install -y \
     libpq-dev \
     libcurl4-openssl-dev \
     libssl-dev \
+	nlohmann-json3-dev \
     ca-certificates \
+	
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app

@@ -1,2 +1,2 @@
-const API_URL = "http://localhost:8080/api";
+const API_URL = "https://unitrace-yu7m.onrender.com/api";
 const IMAGE_BASE_URL = API_URL.replace(/\/api$/, "");

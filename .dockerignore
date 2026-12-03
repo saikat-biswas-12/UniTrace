@@ -1,0 +1,11 @@
+.git
+.github
+.env
+.env.*
+cookies.txt
+backup/
+database/
+frontend/
+backend/database/
+backend/uploads/
+Makefile.sqlite-backup

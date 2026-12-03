@@ -1,6 +1,4 @@
 
-const API_URL = "http://localhost:8080/api";
-
 const editReportForm = document.getElementById("editReportForm");
 const editFormMessage = document.getElementById("editFormMessage");
 const updateReportButton = document.getElementById("updateReportButton");

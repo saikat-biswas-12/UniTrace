@@ -3,9 +3,6 @@
 // UniTrace - REPORT DETAILS
 // =====================================
 
-const API_URL = "http://localhost:8080/api";
-const IMAGE_BASE_URL = "http://localhost:8080";
-
 const detailsContent = document.getElementById("detailsContent");
 
 // Get Report ID from URL
@@ -89,7 +86,7 @@ function displayReport(report) {
 
         const image = document.createElement("img");
 
-        image.src = `${IMAGE_BASE_URL}/${report.image_path}`;
+        image.src = report.image_path.startsWith("http") ? report.image_path : `${IMAGE_BASE_URL}/${report.image_path}`;
         image.alt = report.name;
         image.className = "details-image";
 

@@ -1,6 +1,4 @@
 
-const API_URL = "http://localhost:8080/api";
-
 const reportsGrid = document.getElementById("myReportsGrid");
 const totalReports = document.getElementById("totalReports");
 const lostReports = document.getElementById("lostReports");
@@ -80,7 +78,7 @@ function createMyReportCard(report) {
 
         const image = document.createElement("img");
 
-        image.src = `http://localhost:8080/${report.image_path}`;
+        image.src = report.image_path.startsWith("http") ? report.image_path : `${API_URL.replace(/\/api$/, "")}/${report.image_path}`;
         image.alt = report.name;
         image.className = "report-card-image";
 

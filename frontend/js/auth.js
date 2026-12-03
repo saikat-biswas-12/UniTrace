@@ -3,8 +3,6 @@
 // UniTrace - AUTHENTICATION
 // =====================================
 
-const API_URL = "http://localhost:8080/api";
-
 // Elements
 const loginTab = document.getElementById("loginTab");
 const registerTab = document.getElementById("registerTab");

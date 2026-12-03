@@ -3,8 +3,6 @@
 // UniTrace - FRONTEND FUNCTIONALITY
 // =====================================
 
-const API_URL = "http://localhost:8080/api";
-
 const searchForm = document.getElementById("searchForm");
 const searchInput = document.getElementById("searchInput");
 const categoryFilter = document.getElementById("categoryFilter");
@@ -76,7 +74,7 @@ function createReportCard(report) {
 
         const image = document.createElement("img");
 
-        image.src = `http://localhost:8080/${report.image_path}`;
+        image.src = report.image_path.startsWith("http") ? report.image_path : `${API_URL.replace(/\/api$/, "")}/${report.image_path}`;
         image.alt = report.name;
         image.className = "report-card-image";
 
@@ -405,7 +403,19 @@ const response = await fetch(`${API_URL}/reports`, {
 
         reportForm.reset();
 
-        // Reload reports directly from SQLite
+        // Clear image preview after successful submission
+        selectedImage = null;
+
+        if (imagePreviewURL) {
+            URL.revokeObjectURL(imagePreviewURL);
+            imagePreviewURL = null;
+        }
+
+        imagePreview.src = "";
+        imagePreviewWrap.hidden = true;
+        itemImage.value = "";
+
+        // Reload reports from PostgreSQL
         await loadReports();
 
         searchInput.value = "";

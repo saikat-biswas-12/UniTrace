@@ -2,7 +2,7 @@ CXX = g++
 
 CXXFLAGS = -std=c++17 -O2 -Wall -Ibackend/include
 
-LIBS = -lcpp-httplib -lsodium -lpqxx -lpq -pthread
+LIBS = -lcpp-httplib -lsodium -lpqxx -lpq -lcurl -lcrypto -pthread
 
 TARGET = backend/unitrace
 

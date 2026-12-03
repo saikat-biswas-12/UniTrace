@@ -8,6 +8,8 @@
 #include <stdexcept>
 #include <ctime>
 #include <cstdlib>
+#include <curl/curl.h>
+#include <openssl/evp.h>
 
 #include <httplib.h>
 #include <nlohmann/json.hpp>
@@ -124,6 +126,283 @@ void sendError(httplib::Response& res, int status,
     res.set_content(response.dump(), "application/json");
 }
 
+
+// =====================================
+// CLOUDINARY HELPERS
+// =====================================
+
+size_t cloudinaryWriteCallback(
+    void* contents,
+    size_t size,
+    size_t count,
+    void* userData
+) {
+    size_t totalSize = size * count;
+    string* response = static_cast<string*>(userData);
+
+    response->append(
+        static_cast<char*>(contents),
+        totalSize
+    );
+
+    return totalSize;
+}
+
+
+// Generate Cloudinary SHA-1 signature
+string generateCloudinarySignature(const string& parameters) {
+
+    const char* secret = getenv("CLOUDINARY_API_SECRET");
+
+    if (secret == nullptr || string(secret).empty()) {
+        throw runtime_error("Cloudinary API Secret is missing.");
+    }
+
+    string input = parameters + secret;
+
+    unsigned char digest[EVP_MAX_MD_SIZE];
+    unsigned int digestLength = 0;
+
+    if (EVP_Digest(
+            input.data(),
+            input.size(),
+            digest,
+            &digestLength,
+            EVP_sha1(),
+            nullptr
+        ) != 1) {
+        throw runtime_error("Cloudinary signature generation failed.");
+    }
+
+    const char* hex = "0123456789abcdef";
+    string result;
+
+    for (unsigned int i = 0; i < digestLength; i++) {
+        result += hex[digest[i] >> 4];
+        result += hex[digest[i] & 0x0F];
+    }
+
+    return result;
+}
+
+
+// Upload image to Cloudinary
+bool uploadToCloudinary(
+    const string& imageData,
+    const string& fileName,
+    const string& contentType,
+    long long reportId,
+    string& secureUrl,
+    string& publicId,
+    string& errorMessage
+) {
+    const char* cloudName = getenv("CLOUDINARY_CLOUD_NAME");
+    const char* apiKey = getenv("CLOUDINARY_API_KEY");
+
+    if (cloudName == nullptr || apiKey == nullptr ||
+        string(cloudName).empty() || string(apiKey).empty()) {
+        errorMessage = "Cloudinary configuration is incomplete.";
+        return false;
+    }
+
+    CURL* curl = curl_easy_init();
+
+    if (curl == nullptr) {
+        errorMessage = "Unable to initialize Cloudinary connection.";
+        return false;
+    }
+
+    curl_mime* mime = nullptr;
+    bool success = false;
+
+    try {
+        string timestamp = to_string(time(nullptr));
+        string requestedPublicId =
+            "unitrace/reports/report_" + to_string(reportId);
+
+        string signature = generateCloudinarySignature(
+            "public_id=" + requestedPublicId +
+            "&timestamp=" + timestamp
+        );
+
+        string endpoint =
+            "https://api.cloudinary.com/v1_1/" +
+            string(cloudName) + "/image/upload";
+
+        string responseBody;
+        CURLcode result;
+
+        mime = curl_mime_init(curl);
+
+        auto addField = [&](const char* name, const string& value) {
+            curl_mimepart* part = curl_mime_addpart(mime);
+            curl_mime_name(part, name);
+            curl_mime_data(part, value.c_str(), CURL_ZERO_TERMINATED);
+        };
+
+        addField("api_key", apiKey);
+        addField("timestamp", timestamp);
+        addField("public_id", requestedPublicId);
+        addField("signature", signature);
+
+        curl_mimepart* filePart = curl_mime_addpart(mime);
+        curl_mime_name(filePart, "file");
+        curl_mime_filename(filePart, fileName.c_str());
+        curl_mime_type(filePart, contentType.c_str());
+
+        curl_mime_data(
+            filePart,
+            imageData.data(),
+            imageData.size()
+        );
+
+        curl_easy_setopt(curl, CURLOPT_URL, endpoint.c_str());
+        curl_easy_setopt(curl, CURLOPT_MIMEPOST, mime);
+        curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION,
+                         cloudinaryWriteCallback);
+        curl_easy_setopt(curl, CURLOPT_WRITEDATA, &responseBody);
+        curl_easy_setopt(curl, CURLOPT_TIMEOUT, 60L);
+        curl_easy_setopt(curl, CURLOPT_SSL_VERIFYPEER, 1L);
+        curl_easy_setopt(curl, CURLOPT_SSL_VERIFYHOST, 2L);
+
+        result = curl_easy_perform(curl);
+
+        long httpStatus = 0;
+        curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &httpStatus);
+
+        if (result != CURLE_OK) {
+            errorMessage = curl_easy_strerror(result);
+        }
+        else if (httpStatus != 200) {
+            errorMessage = "Cloudinary upload failed (HTTP " +
+                           to_string(httpStatus) + ").";
+        }
+        else {
+            json cloudinaryResponse = json::parse(responseBody);
+
+            if (!cloudinaryResponse.contains("secure_url") ||
+                !cloudinaryResponse.contains("public_id")) {
+                errorMessage = "Cloudinary returned an invalid response.";
+            }
+            else {
+                secureUrl = cloudinaryResponse["secure_url"].get<string>();
+                publicId = cloudinaryResponse["public_id"].get<string>();
+                success = true;
+            }
+        }
+    }
+    catch (const exception& e) {
+        errorMessage = e.what();
+    }
+
+    if (mime != nullptr) {
+        curl_mime_free(mime);
+    }
+
+    curl_easy_cleanup(curl);
+
+    return success;
+}
+
+
+// Delete image from Cloudinary
+bool deleteFromCloudinary(
+    const string& publicId,
+    string& errorMessage
+) {
+    const char* cloudName = getenv("CLOUDINARY_CLOUD_NAME");
+    const char* apiKey = getenv("CLOUDINARY_API_KEY");
+
+    if (cloudName == nullptr || apiKey == nullptr ||
+        string(cloudName).empty() || string(apiKey).empty()) {
+        errorMessage = "Cloudinary configuration is incomplete.";
+        return false;
+    }
+
+    CURL* curl = curl_easy_init();
+
+    if (curl == nullptr) {
+        errorMessage = "Unable to initialize Cloudinary connection.";
+        return false;
+    }
+
+    curl_mime* mime = nullptr;
+    bool success = false;
+
+    try {
+        string timestamp = to_string(time(nullptr));
+
+        string signature = generateCloudinarySignature(
+            "public_id=" + publicId +
+            "&timestamp=" + timestamp
+        );
+
+        string endpoint =
+            "https://api.cloudinary.com/v1_1/" +
+            string(cloudName) + "/image/destroy";
+
+        string responseBody;
+
+        mime = curl_mime_init(curl);
+
+        auto addField = [&](const char* name, const string& value) {
+            curl_mimepart* part = curl_mime_addpart(mime);
+            curl_mime_name(part, name);
+            curl_mime_data(part, value.c_str(), CURL_ZERO_TERMINATED);
+        };
+
+        addField("api_key", apiKey);
+        addField("timestamp", timestamp);
+        addField("public_id", publicId);
+        addField("signature", signature);
+
+        curl_easy_setopt(curl, CURLOPT_URL, endpoint.c_str());
+        curl_easy_setopt(curl, CURLOPT_MIMEPOST, mime);
+        curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION,
+                         cloudinaryWriteCallback);
+        curl_easy_setopt(curl, CURLOPT_WRITEDATA, &responseBody);
+        curl_easy_setopt(curl, CURLOPT_TIMEOUT, 60L);
+        curl_easy_setopt(curl, CURLOPT_SSL_VERIFYPEER, 1L);
+        curl_easy_setopt(curl, CURLOPT_SSL_VERIFYHOST, 2L);
+
+        CURLcode result = curl_easy_perform(curl);
+
+        long httpStatus = 0;
+        curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &httpStatus);
+
+        if (result != CURLE_OK) {
+            errorMessage = curl_easy_strerror(result);
+        }
+        else if (httpStatus != 200) {
+            errorMessage = "Cloudinary deletion failed (HTTP " +
+                           to_string(httpStatus) + ").";
+        }
+        else {
+            json cloudinaryResponse = json::parse(responseBody);
+
+            if (cloudinaryResponse.value("result", string()) == "ok" ||
+                cloudinaryResponse.value("result", string()) == "not_found") {
+                success = true;
+            }
+            else {
+                errorMessage = "Cloudinary could not delete the image.";
+            }
+        }
+    }
+    catch (const exception& e) {
+        errorMessage = e.what();
+    }
+
+    if (mime != nullptr) {
+        curl_mime_free(mime);
+    }
+
+    curl_easy_cleanup(curl);
+
+    return success;
+}
+
+
 // =====================================
 // INITIALIZE DATABASE
 // =====================================
@@ -135,6 +414,26 @@ bool initializeDatabase() {
     if (!initializePostgreSQL()) {
         cerr << "Unable to initialize PostgreSQL database."
              << endl;
+        return false;
+    }
+
+    try {
+        pqxx::work transaction(*pgDb);
+
+        transaction.exec(
+            "ALTER TABLE reports "
+            "ADD COLUMN IF NOT EXISTS image_public_id TEXT;"
+        );
+
+        transaction.commit();
+
+        cout << "Cloudinary database migration successful!"
+             << endl;
+    }
+    catch (const exception& e) {
+        cerr << "Database migration error: "
+             << e.what() << endl;
+        closeDatabase();
         return false;
     }
 
@@ -959,12 +1258,14 @@ server.Options("/api/auth/logout",
         }
 
         // =====================================
+        // =====================================
         // IMAGE VALIDATION
         // =====================================
 
         bool hasImage = req.form.has_file("image");
 
         string imagePath = "";
+        string imagePublicId = "";
         string imageExtension = "";
 
         httplib::FormData imageFile;
@@ -973,19 +1274,16 @@ server.Options("/api/auth/logout",
 
             imageFile = req.form.get_file("image");
 
-            // Image size validation: 5 MB
             if (imageFile.content.size() > 5 * 1024 * 1024) {
                 sendError(res, 400, "Image size must not exceed 5 MB.");
                 return;
             }
 
-            // Empty file is not accepted
             if (imageFile.content.empty()) {
                 sendError(res, 400, "The selected image is empty.");
                 return;
             }
 
-            // Validate image MIME type
             if (imageFile.content_type == "image/jpeg") {
                 imageExtension = ".jpg";
             }
@@ -1005,8 +1303,6 @@ server.Options("/api/auth/logout",
         // INSERT REPORT INTO DATABASE
         // =====================================
 
-     
-        // Insert report into PostgreSQL
         long long reportId = 0;
 
         try {
@@ -1037,7 +1333,7 @@ server.Options("/api/auth/logout",
         }
 
         // =====================================
-        // SAVE IMAGE FILE
+        // UPLOAD IMAGE TO CLOUDINARY
         // =====================================
 
         if (hasImage) {
@@ -1045,43 +1341,20 @@ server.Options("/api/auth/logout",
             string fileName =
                 "report_" + to_string(reportId) + imageExtension;
 
-            fs::path fullPath =
-                fs::path(UPLOAD_DIRECTORY) / fileName;
+            string uploadError;
 
-            ofstream outputFile(fullPath, ios::binary);
+            if (!uploadToCloudinary(
+                    imageFile.content,
+                    fileName,
+                    imageFile.content_type,
+                    reportId,
+                    imagePath,
+                    imagePublicId,
+                    uploadError
+                )) {
 
-            if (!outputFile.is_open()) {
-
-                try {
-                    pqxx::work transaction(*pgDb);
-
-                    transaction.exec(
-                        "DELETE FROM reports WHERE id = $1;",
-                        pqxx::params{reportId}
-                    );
-
-                    transaction.commit();
-                }
-                catch (const exception& e) {
-                    cerr << "PostgreSQL report cleanup error: "
-                         << e.what() << endl;
-                }
-
-                sendError(res, 500, "Unable to save the uploaded image.");
-                return;
-            }
-
-            outputFile.write(
-                imageFile.content.data(),
-                static_cast<streamsize>(imageFile.content.size())
-            );
-
-            outputFile.close();
-
-            if (!outputFile) {
-
-                std::error_code removeError;
-                fs::remove(fullPath, removeError);
+                cerr << "Cloudinary upload error: "
+                     << uploadError << endl;
 
                 try {
                     pqxx::work transaction(*pgDb);
@@ -1098,37 +1371,58 @@ server.Options("/api/auth/logout",
                          << e.what() << endl;
                 }
 
-                sendError(res, 500, "Failed to write the image file.");
+                sendError(res, 502, "Image upload failed. Please try again.");
                 return;
             }
 
-            // Store relative image path
-            imagePath = "uploads/" + fileName;
-
-            // Update image path in PostgreSQL
+            // Save Cloudinary URL and public ID in PostgreSQL
             try {
                 pqxx::work transaction(*pgDb);
 
                 transaction.exec(
-                    "UPDATE reports SET image_path = $1 WHERE id = $2;",
-                    pqxx::params{imagePath, reportId}
+                    "UPDATE reports "
+                    "SET image_path = $1, image_public_id = $2 "
+                    "WHERE id = $3;",
+                    pqxx::params{
+                        imagePath,
+                        imagePublicId,
+                        reportId
+                    }
                 );
 
                 transaction.commit();
             }
             catch (const exception& e) {
-                cerr << "PostgreSQL image path update error: "
+                cerr << "PostgreSQL Cloudinary information update error: "
                      << e.what() << endl;
 
-                std::error_code removeError;
-                fs::remove(fullPath, removeError);
+                string deleteError;
+
+                if (!deleteFromCloudinary(imagePublicId, deleteError)) {
+                    cerr << "Cloudinary cleanup error: "
+                         << deleteError << endl;
+                }
+
+                try {
+                    pqxx::work transaction(*pgDb);
+
+                    transaction.exec(
+                        "DELETE FROM reports WHERE id = $1;",
+                        pqxx::params{reportId}
+                    );
+
+                    transaction.commit();
+                }
+                catch (const exception& cleanupError) {
+                    cerr << "PostgreSQL report cleanup error: "
+                         << cleanupError.what() << endl;
+                }
 
                 sendError(res, 500, "Failed to save image information.");
                 return;
             }
         }
 
-        // =====================================
         // SUCCESS RESPONSE
         // =====================================
 
@@ -1417,7 +1711,6 @@ server.Get(R"(/api/reports/(\d+))",
                 return;
             }
 
-            // VERIFY USER SESSION AND DELETE OWN REPORT
             string cookieHeader = req.get_header_value("Cookie");
             const string cookieName = "unitrace_session=";
 
@@ -1447,38 +1740,67 @@ server.Get(R"(/api/reports/(\d+))",
             long long reportId = stoll(req.matches[1].str());
 
             try {
-                pqxx::work transaction(*pgDb);
+                string imagePublicId;
 
-                pqxx::result sessionResult = transaction.exec(
-                    "SELECT user_id FROM sessions "
-                    "WHERE token_hash = $1 "
-                    "AND expires_at > CURRENT_TIMESTAMP "
-                    "LIMIT 1;",
-                    pqxx::params{tokenHash}
-                );
+                {
+                    pqxx::work transaction(*pgDb);
 
-                if (sessionResult.empty()) {
+                    pqxx::result sessionResult = transaction.exec(
+                        "SELECT user_id FROM sessions "
+                        "WHERE token_hash = $1 "
+                        "AND expires_at > CURRENT_TIMESTAMP "
+                        "LIMIT 1;",
+                        pqxx::params{tokenHash}
+                    );
+
+                    if (sessionResult.empty()) {
+                        transaction.commit();
+                        sendError(res, 401, "Session expired or invalid.");
+                        return;
+                    }
+
+                    long long userId =
+                        sessionResult[0]["user_id"].as<long long>();
+
+                    pqxx::result reportResult = transaction.exec(
+                        "SELECT image_public_id FROM reports "
+                        "WHERE id = $1 AND user_id = $2;",
+                        pqxx::params{reportId, userId}
+                    );
+
+                    if (reportResult.empty()) {
+                        transaction.commit();
+                        sendError(res, 404, "Report not found.");
+                        return;
+                    }
+
+                    if (!reportResult[0]["image_public_id"].is_null()) {
+                        imagePublicId =
+                            reportResult[0]["image_public_id"].as<string>();
+                    }
+
+                    transaction.exec(
+                        "DELETE FROM reports "
+                        "WHERE id = $1 AND user_id = $2;",
+                        pqxx::params{reportId, userId}
+                    );
+
                     transaction.commit();
-                    sendError(res, 401, "Session expired or invalid.");
-                    return;
                 }
 
-                long long userId =
-                    sessionResult[0]["user_id"].as<long long>();
+                // Delete image from Cloudinary after database deletion
+                if (!imagePublicId.empty()) {
+                    string deleteError;
 
-                pqxx::result deleteResult = transaction.exec(
-                    "DELETE FROM reports "
-                    "WHERE id = $1 AND user_id = $2;",
-                    pqxx::params{reportId, userId}
-                );
-
-                if (deleteResult.affected_rows() == 0) {
-                    transaction.commit();
-                    sendError(res, 404, "Report not found.");
-                    return;
+                    if (!deleteFromCloudinary(
+                            imagePublicId,
+                            deleteError
+                        )) {
+                        cerr << "Cloudinary image cleanup failed for report "
+                             << reportId << ": "
+                             << deleteError << endl;
+                    }
                 }
-
-                transaction.commit();
 
                 json response = {
                     {"success", true},
@@ -1497,7 +1819,7 @@ server.Get(R"(/api/reports/(\d+))",
         }
     );
 
-	    // =====================================
+    // =====================================
     // UPDATE MY REPORT API
     // =====================================
 

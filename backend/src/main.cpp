@@ -377,6 +377,11 @@ server.Options("/api/auth/logout",
         {
             lock_guard<mutex> lock(dbMutex);
 
+            if (!ensurePostgreSQLConnection()) {
+                sendError(res, 503, "Database temporarily unavailable.");
+                return;
+            }
+
             try {
                 pqxx::work transaction(*pgDb);
 
@@ -420,6 +425,11 @@ server.Options("/api/auth/logout",
         // Save user in PostgreSQL
         {
             lock_guard<mutex> lock(dbMutex);
+
+            if (!ensurePostgreSQLConnection()) {
+                sendError(res, 503, "Database temporarily unavailable.");
+                return;
+            }
 
             try {
                 pqxx::work transaction(*pgDb);
@@ -529,6 +539,11 @@ server.Options("/api/auth/logout",
         {
             lock_guard<mutex> lock(dbMutex);
 
+            if (!ensurePostgreSQLConnection()) {
+                sendError(res, 503, "Database temporarily unavailable.");
+                return;
+            }
+
             try {
                 pqxx::work transaction(*pgDb);
 
@@ -572,6 +587,11 @@ server.Options("/api/auth/logout",
         // Create session in PostgreSQL (expires after 7 days)
         {
             lock_guard<mutex> lock(dbMutex);
+
+            if (!ensurePostgreSQLConnection()) {
+                sendError(res, 503, "Database temporarily unavailable.");
+                return;
+            }
 
             try {
                 pqxx::work transaction(*pgDb);
@@ -663,6 +683,11 @@ server.Options("/api/auth/logout",
 
         {
             lock_guard<mutex> lock(dbMutex);
+
+            if (!ensurePostgreSQLConnection()) {
+                sendError(res, 503, "Database temporarily unavailable.");
+                return;
+            }
 
             try {
                 pqxx::work transaction(*pgDb);
@@ -759,6 +784,11 @@ server.Options("/api/auth/logout",
 
                 lock_guard<mutex> lock(dbMutex);
 
+                if (!ensurePostgreSQLConnection()) {
+                    sendError(res, 503, "Database temporarily unavailable.");
+                    return;
+                }
+
                 try {
                     pqxx::work transaction(*pgDb);
 
@@ -809,6 +839,10 @@ server.Options("/api/auth/logout",
 
         lock_guard<mutex> lock(dbMutex);
 
+        if (!ensurePostgreSQLConnection()) {
+            sendError(res, 503, "Database temporarily unavailable.");
+            return;
+        }
 
         // =====================================
         // VERIFY USER SESSION
@@ -1120,6 +1154,11 @@ server.Options("/api/auth/logout",
 
         lock_guard<mutex> lock(dbMutex);
 
+        if (!ensurePostgreSQLConnection()) {
+            sendError(res, 503, "Database temporarily unavailable.");
+            return;
+        }
+
         try {
             pqxx::work transaction(*pgDb);
 
@@ -1183,6 +1222,11 @@ server.Options("/api/auth/logout",
                                      httplib::Response& res) {
 
         lock_guard<mutex> lock(dbMutex);
+
+        if (!ensurePostgreSQLConnection()) {
+            sendError(res, 503, "Database temporarily unavailable.");
+            return;
+        }
 
         // VERIFY USER SESSION AND RETRIEVE REPORTS
         string cookieHeader = req.get_header_value("Cookie");
@@ -1293,6 +1337,11 @@ server.Get(R"(/api/reports/(\d+))",
 
         lock_guard<mutex> lock(dbMutex);
 
+        if (!ensurePostgreSQLConnection()) {
+            sendError(res, 503, "Database temporarily unavailable.");
+            return;
+        }
+
         long long reportId = stoll(req.matches[1].str());
 
         try {
@@ -1362,6 +1411,11 @@ server.Get(R"(/api/reports/(\d+))",
            httplib::Response& res) {
 
             lock_guard<mutex> lock(dbMutex);
+
+            if (!ensurePostgreSQLConnection()) {
+                sendError(res, 503, "Database temporarily unavailable.");
+                return;
+            }
 
             // VERIFY USER SESSION AND DELETE OWN REPORT
             string cookieHeader = req.get_header_value("Cookie");
@@ -1452,6 +1506,11 @@ server.Get(R"(/api/reports/(\d+))",
            httplib::Response& res) {
 
             lock_guard<mutex> lock(dbMutex);
+
+            if (!ensurePostgreSQLConnection()) {
+                sendError(res, 503, "Database temporarily unavailable.");
+                return;
+            }
 
             // VERIFY USER SESSION
             string cookieHeader = req.get_header_value("Cookie");

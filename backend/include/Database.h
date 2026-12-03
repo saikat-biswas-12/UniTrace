@@ -8,6 +8,8 @@ extern pqxx::connection* pgDb;
 
 bool initializePostgreSQL();
 
+bool ensurePostgreSQLConnection();
+
 void closeDatabase();
 
 #endif

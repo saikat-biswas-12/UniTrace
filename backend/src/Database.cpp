@@ -62,6 +62,39 @@ bool initializePostgreSQL() {
 
 
 // =====================================
+// CHECK AND RECOVER POSTGRESQL CONNECTION
+// =====================================
+
+bool ensurePostgreSQLConnection() {
+
+    try {
+
+        if (pgDb == nullptr || !pgDb->is_open()) {
+
+            closeDatabase();
+
+            return initializePostgreSQL();
+        }
+
+        pqxx::nontransaction check(*pgDb);
+        check.exec("SELECT 1;");
+
+        return true;
+
+    }
+    catch (const exception& e) {
+
+        cerr << "PostgreSQL connection check failed: "
+             << e.what() << endl;
+
+        closeDatabase();
+
+        return initializePostgreSQL();
+    }
+}
+
+
+// =====================================
 // CLOSE POSTGRESQL DATABASE
 // =====================================
 
